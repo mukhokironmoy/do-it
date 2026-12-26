@@ -16,4 +16,10 @@
 
 Implemented owner-scoped Task details, reusable labels, revision-checked edits, atomic completion records, request replay and exact completion Undo. Added API rollback, stale-edit, ownership, duplicate and competing-request checks, plus desktop and touch browser workflows including a lost save response.
 
-Verification: typecheck, lint and production build passed. Full suite: four passed, two live Supabase tests skipped. All migrations apply to clean PGlite databases. Browser tests use Chromium at 390 and 1280 pixels with simulated Auth/HTTP and real PostgreSQL RPC execution. PGlite serializes connections; actual independent-session lock contention remains unverified here. Added a live two-session completion/replay/Undo test for a disposable configured Supabase project. This environment has no Supabase configuration or Docker/CLI available. No other ticket implemented.
+Verification: typecheck, lint and production build passed. Full suite: five passed, two live Supabase tests skipped. All migrations apply to clean PGlite databases. Browser tests use Chromium at 390 and 1280 pixels with simulated Auth/HTTP and real PostgreSQL RPC execution. PGlite serializes connections; actual independent-session lock contention remains unverified here. Added a live two-session completion/replay/Undo test for a disposable configured Supabase project. This environment has no Supabase configuration or Docker/CLI available. No other ticket implemented.
+
+## Review
+
+Standards: one finding fixed. Revision recovery preserves edits typed while the request is pending and guards overlapping recovery actions. Browser regression passed.
+
+Spec: three findings fixed. Completion retry survives focus synchronization removing the card; capture acknowledgements survive title edits; shared label colors reject stale conflicting saves. Immutable capture receipts are also backfilled for existing ticket 01 captures before edits become available. Both reviewers rechecked the fixes with no new significant findings.

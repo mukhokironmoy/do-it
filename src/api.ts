@@ -30,7 +30,7 @@ export async function rpc<T>(
   if (error) throw error;
   return data as T;
 }
-export type Label = { name: string; color: string };
+export type Label = { name: string; color: string; revision?: number };
 export type Check = { id: string; title: string; checked: boolean };
 export type TaskDetails = Item & {
   description: string;

@@ -89,6 +89,39 @@ function Capture({
 }
 export function Boards({ items, user }: { items: Item[]; user: string }) {
   const [completed, setCompleted] = useState<TaskDetails | null>(null);
+  const client = useQueryClient();
+  const completion = useMutation({
+    mutationFn: (input: {
+      id: string;
+      revision: number;
+      request_id: string;
+      action: string;
+    }) => rpc<TaskDetails>("change_task", { input }),
+    onSuccess: (saved) => {
+      setCompleted(saved);
+      void client.invalidateQueries({ queryKey: ["workspace"] });
+    },
+  });
+  const complete = (task: Item) => {
+    if (!completion.isPending && !completion.isError)
+      completion.mutate({
+        id: task.id,
+        revision: task.revision,
+        request_id: crypto.randomUUID(),
+        action: "complete",
+      });
+  };
+  const recovery = useMutation({
+    mutationFn: () =>
+      rpc<TaskDetails>("task_details", {
+        input: { id: completion.variables!.id },
+      }),
+    onSuccess: (task) => {
+      if (task.completion) setCompleted(task);
+      completion.reset();
+      void client.invalidateQueries({ queryKey: ["workspace"] });
+    },
+  });
   const [params, setParams] = useSearchParams();
   const boards = items.filter((i) => i.kind === "board");
   const current = boards.find((i) => i.id === params.get("board")) ?? boards[0];
@@ -97,6 +130,24 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
   return (
     <>
       <h1>Boards</h1>
+      {completion.isError && (
+        <p role="alert">
+          Completion unconfirmed.{" "}
+          <button
+            disabled={recovery.isPending}
+            onClick={() => completion.mutate(completion.variables!)}
+          >
+            Retry completion
+          </button>{" "}
+          <button
+            disabled={recovery.isPending}
+            onClick={() => recovery.mutate()}
+          >
+            Check saved Task
+          </button>{" "}
+          Reload Task details if the saved revision has changed.
+        </p>
+      )}
       {completed && (
         <UndoCompletion
           key={completed.completion!.id}
@@ -150,7 +201,11 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                     .filter((i) => i.parent_id === list.id)
                     .map((task) => (
                       <li key={task.id} className="rounded-xl bg-stone-100 p-4">
-                        <TaskCard task={task} completed={setCompleted} />
+                        <TaskCard
+                          task={task}
+                          complete={complete}
+                          pending={completion.isPending || completion.isError}
+                        />
                       </li>
                     ))}
                 </ul>

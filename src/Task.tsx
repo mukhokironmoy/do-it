@@ -2,34 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails, type Label } from "./api";
 
-type Completed = (task: TaskDetails) => void;
+export type CompleteTask = (task: Item) => void;
 export function TaskCard({
   task,
-  completed,
+  complete,
+  pending,
 }: {
   task: Item;
-  completed: Completed;
+  complete: CompleteTask;
+  pending: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const client = useQueryClient();
-  const request = useRef<string | null>(null);
-  const complete = useMutation({
-    mutationFn: async () => {
-      request.current ??= crypto.randomUUID();
-      return rpc<TaskDetails>("change_task", {
-        input: {
-          id: task.id,
-          request_id: request.current,
-          revision: task.revision,
-          action: "complete",
-        },
-      });
-    },
-    onSuccess: (saved) => {
-      completed(saved);
-      void client.invalidateQueries({ queryKey: ["workspace"] });
-    },
-  });
   const checklist = task.checklist ?? [];
   return (
     <>
@@ -37,16 +20,17 @@ export function TaskCard({
         <button
           className="secondary"
           aria-label={"Complete " + task.title}
-          disabled={complete.isPending}
+          disabled={pending}
           onClick={() => {
             if (checklist.some((c) => !c.checked)) setOpen(true);
-            else complete.mutate();
+            else complete(task);
           }}
         >
           &#10003;
         </button>
         <button
           className="secondary flex-1 text-left"
+          disabled={pending}
           onClick={() => setOpen(true)}
         >
           {task.title}
@@ -80,18 +64,11 @@ export function TaskCard({
           </div>
         </div>
       )}
-      {complete.isError && (
-        <p role="alert">
-          Completion unconfirmed.{" "}
-          <button onClick={() => complete.mutate()}>Retry completion</button>{" "}
-          <button onClick={() => setOpen(true)}>Reload details</button>
-        </p>
-      )}
       {open && (
         <TaskEditor
           id={task.id}
           close={() => setOpen(false)}
-          completed={completed}
+          complete={complete}
         />
       )}
     </>
@@ -101,11 +78,11 @@ export function TaskCard({
 function TaskEditor({
   id,
   close,
-  completed,
+  complete,
 }: {
   id: string;
   close: () => void;
-  completed: Completed;
+  complete: CompleteTask;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -139,7 +116,7 @@ function TaskEditor({
           key={id}
           initial={query.data}
           close={close}
-          completed={completed}
+          complete={complete}
         />
       ) : (
         <button onClick={close}>Close</button>
@@ -150,53 +127,42 @@ function TaskEditor({
 function Editor({
   initial,
   close,
-  completed,
+  complete,
 }: {
   initial: TaskDetails;
   close: () => void;
-  completed: Completed;
+  complete: CompleteTask;
 }) {
   const [draft, setDraft] = useState(initial);
   const [labelName, setLabelName] = useState("");
   const [color, setColor] = useState("#008080");
   const [checkTitle, setCheckTitle] = useState("");
   const [saved, setSaved] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<
+    "revision" | "reload" | null
+  >(null);
+  const recovering = recoveryMode !== null;
   const client = useQueryClient();
-  const request = useRef<{
-    action: string;
-    input: Record<string, unknown>;
-  } | null>(null);
+  const request = useRef<Record<string, unknown> | null>(null);
   const mutation = useMutation({
-    mutationFn: (action: "edit" | "complete") => {
-      if (!request.current || request.current.action !== action)
-        request.current = {
-          action,
-          input: {
-            id: draft.id,
-            request_id: crypto.randomUUID(),
-            revision: draft.revision,
-            action,
-            ...(action === "edit"
-              ? {
-                  title: draft.title,
-                  description: draft.description,
-                  priority: draft.priority,
-                  labels: draft.labels,
-                  checklist: draft.checklist,
-                }
-              : {}),
-          },
-        };
-      return rpc<TaskDetails>("change_task", { input: request.current.input });
+    mutationFn: () => {
+      request.current ??= {
+        id: draft.id,
+        request_id: crypto.randomUUID(),
+        revision: draft.revision,
+        action: "edit",
+        title: draft.title,
+        description: draft.description,
+        priority: draft.priority,
+        labels: draft.labels,
+        checklist: draft.checklist,
+      };
+      return rpc<TaskDetails>("change_task", { input: request.current });
     },
-    onSuccess: (result, action) => {
+    onSuccess: (result) => {
       request.current = null;
       setDraft(result);
       setSaved(true);
-      if (action === "complete") {
-        completed(result);
-        close();
-      }
       void client.invalidateQueries({ queryKey: ["workspace"] });
     },
   });
@@ -207,7 +173,13 @@ function Editor({
   }
   function addLabel(label: Label) {
     edit({
-      labels: [...draft.labels.filter((l) => l.name !== label.name), label],
+      labels: [
+        ...draft.labels.filter((l) => l.name !== label.name),
+        {
+          ...draft.available_labels.find((l) => l.name === label.name),
+          ...label,
+        },
+      ],
     });
   }
   return (
@@ -215,10 +187,13 @@ function Editor({
       className="grid gap-4 mt-4"
       onSubmit={(e) => {
         e.preventDefault();
-        mutation.mutate("edit");
+        if (!recovering) mutation.mutate();
       }}
     >
-      <fieldset className="grid gap-3" disabled={mutation.isPending}>
+      <fieldset
+        className="grid gap-3"
+        disabled={mutation.isPending || recoveryMode === "reload"}
+      >
         <label>
           Title
           <input
@@ -380,11 +355,16 @@ function Editor({
         >
           Add checklist item
         </button>
-        <button>Save details</button>
+        <button disabled={recovering}>Save details</button>
         <button
           type="button"
-          disabled={!saved || draft.checklist.some((c) => !c.checked)}
-          onClick={() => mutation.mutate("complete")}
+          disabled={
+            recovering || !saved || draft.checklist.some((c) => !c.checked)
+          }
+          onClick={() => {
+            complete(draft);
+            close();
+          }}
         >
           Complete Task
         </button>
@@ -403,25 +383,36 @@ function Editor({
           )}{" "}
           <button
             type="button"
-            onClick={() =>
-              mutation.mutate(
-                request.current?.action === "complete" ? "complete" : "edit",
-              )
-            }
+            disabled={recovering}
+            onClick={() => mutation.mutate()}
           >
             Retry save
           </button>{" "}
           <button
             type="button"
+            disabled={recovering}
             onClick={async () => {
+              setRecoveryMode("revision");
               try {
                 const current = await rpc<TaskDetails>("task_details", {
                   input: { id: draft.id },
                 });
                 request.current = null;
-                setDraft({ ...draft, revision: current.revision });
+                setDraft((latest) => ({
+                  ...latest,
+                  revision: current.revision,
+                  available_labels: current.available_labels,
+                  labels: latest.labels.map((l) => ({
+                    ...l,
+                    revision: current.available_labels.find(
+                      (c) => c.name === l.name,
+                    )?.revision,
+                  })),
+                }));
               } catch {
                 /* Keep the draft and visible error for another retry. */
+              } finally {
+                setRecoveryMode(null);
               }
             }}
           >
@@ -429,7 +420,9 @@ function Editor({
           </button>
           <button
             type="button"
+            disabled={recovering}
             onClick={async () => {
+              setRecoveryMode("reload");
               try {
                 const current = await rpc<TaskDetails>("task_details", {
                   input: { id: draft.id },
@@ -439,6 +432,8 @@ function Editor({
                 setSaved(false);
               } catch {
                 /* Keep input on failed reload. */
+              } finally {
+                setRecoveryMode(null);
               }
             }}
           >

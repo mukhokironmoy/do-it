@@ -38,6 +38,16 @@ test("ordinary details persist, incomplete parents are rejected, exact Undo pres
       checklist: [{ id: crypto.randomUUID(), title: "Notes", checked: false }],
     };
     await change(edit);
+    // A second session may edit a newly captured Task before a lost creation
+    // response is retried. Replay must still acknowledge that original capture.
+    await expect(
+      db.rpc(owner, {
+        request_id: ids[2],
+        item_kind: "ordinary",
+        parent: ids[1],
+        title: "Read",
+      }),
+    ).resolves.toMatchObject({ id: ids[2] });
     task = await details();
     expect(task).toMatchObject({
       title: "Read chapter",
@@ -63,7 +73,7 @@ test("ordinary details persist, incomplete parents are rejected, exact Undo pres
     // A rolled-back failure must not consume its stable request identity.
     await change({ ...failedRequest, labels: edit.labels });
     task = await details();
-    expect(task.available_labels).toEqual(edit.labels);
+    expect(task.available_labels).toMatchObject(edit.labels);
     for (const user of [foreign, null]) {
       await expect(
         db.rpc(user, { id: ids[2] }, "task_details"),
@@ -134,6 +144,57 @@ test("ordinary details persist, incomplete parents are rejected, exact Undo pres
       change({ action: "undo", completion_id: first.completion.id }),
     ).rejects.toThrow();
     expect((await details()).completion.id).toBe(second.completion.id);
+  } finally {
+    await db.close();
+  }
+});
+
+test("stale Task saves cannot overwrite a shared label color", async () => {
+  const db = await database();
+  try {
+    const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
+    for (let i = 0; i < 4; i++)
+      await db.rpc(owner, {
+        request_id: ids[i],
+        item_kind: i === 0 ? "board" : i === 1 ? "regular" : "ordinary",
+        parent: i === 0 ? null : i === 1 ? ids[0] : ids[1],
+        title: ["Work", "Inbox", "First", "Second"][i],
+      });
+    const read = (id: string) =>
+      db.rpc(owner, { id }, "task_details") as Promise<TaskDetails>;
+    const save = (task: TaskDetails) =>
+      db.rpc(
+        owner,
+        {
+          id: task.id,
+          request_id: crypto.randomUUID(),
+          action: "edit",
+          revision: task.revision,
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          checklist: task.checklist,
+          labels: task.labels,
+        },
+        "change_task",
+      );
+    let first = await read(ids[2]);
+    await save({ ...first, labels: [{ name: "Focus", color: "#0000ff" }] });
+    let second = await read(ids[3]);
+    await save({ ...second, labels: [{ name: "Focus", color: "#0000ff" }] });
+    second = await read(ids[3]);
+    first = await read(ids[2]);
+    await save({
+      ...first,
+      labels: first.labels.map((l) => ({ ...l, color: "#ff0000" })),
+    });
+    await expect(
+      save({ ...second, description: "Keep this draft" }),
+    ).rejects.toThrow(/Conflict.*label/);
+    expect(await read(ids[3])).toMatchObject({
+      description: "",
+      labels: [{ name: "Focus", color: "#ff0000" }],
+    });
   } finally {
     await db.close();
   }
