@@ -1,12 +1,13 @@
 -- Keep the original automatic charge immutable; current capacity survives template replacement.
 alter table private.assignments add column capacity_block uuid;
+alter table private.assignments add column capacity_category uuid;
 alter table private.assignments add column capacity_released boolean not null default false;
-update private.assignments set capacity_block=charged_block where origin='automatic';
+update private.assignments set capacity_block=charged_block,capacity_category=category where origin='automatic';
 create function private.map_capacity(actor uuid, plan uuid, snapshot jsonb) returns void
 language plpgsql set search_path='' as $$
 declare a record; b jsonb; consumed integer; destination uuid;
 begin
-  for a in select id,category,row_number() over(partition by category order by original_sequence) as ordinal
+  for a in select id,capacity_category as category,row_number() over(partition by capacity_category order by original_sequence) as ordinal
     from private.assignments where owner_id=actor and plan_id=plan and origin='automatic' and not capacity_released loop
     consumed := 0; destination := null;
     for b in select value from jsonb_array_elements(snapshot->'blocks') loop
@@ -98,24 +99,15 @@ begin
   end if;
   if new_snapshot is not null then
     update private.plans set template_id=selected,snapshot=new_snapshot where owner_id=actor and id=plan.id;
-    -- Keep compatible manual placement, otherwise select the first compatible Block.
-    -- Completed assignments retain their historical placement even if its Block is gone.
-    for assignment in select a.* from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id
-      where a.owner_id=actor and a.plan_id=plan.id and i.completion_id is null and a.disposition='active' loop
-      select parent_id into current_list from private.items where owner_id=actor and id=assignment.task_id;
-      if not private.block_accepts(actor,new_snapshot,assignment.block_id,current_list) then
-        select (b->>'id')::uuid into block from jsonb_array_elements(new_snapshot->'blocks') b
-          where private.block_accepts(actor,new_snapshot,(b->>'id')::uuid,current_list) limit 1;
-        update private.assignments set block_id=block,disposition=case when block is null then 'postponed' else 'active' end
-          where owner_id=actor and id=assignment.id;
-      end if;
-    end loop;
     perform private.map_capacity(actor,plan.id,new_snapshot);
     plan.snapshot := new_snapshot;
   end if;
 
   if action='refresh' or new_snapshot is not null then
     if plan.id is null or plan_date<>today then raise exception 'Open today to refresh'; end if;
+    -- Retain compatible edits; template replacement carries spent capacity,
+    -- while explicit refresh releases the charge of work that lost eligibility.
+    -- Completed and explicitly postponed assignments remain historical facts.
     for assignment in select a.* from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id
       where a.owner_id=actor and a.plan_id=plan.id and a.disposition='active' and i.completion_id is null order by a.position loop
       select parent_id into current_list from private.items where owner_id=actor and id=assignment.task_id;
@@ -123,8 +115,11 @@ begin
         select (b->>'id')::uuid into block from jsonb_array_elements(plan.snapshot->'blocks') b
           where private.block_accepts(actor,plan.snapshot,(b->>'id')::uuid,current_list) limit 1;
         update private.assignments set block_id=block,disposition=case when block is null then 'postponed' else 'active' end,
-          capacity_block=case when origin='automatic' then null else capacity_block end,
-          capacity_released=case when origin='automatic' then true else capacity_released end
+          capacity_block=case when origin='automatic' and new_snapshot is null then block else capacity_block end,
+          capacity_released=case when origin='automatic' and new_snapshot is null then block is null else capacity_released end,
+          capacity_category=case when origin='automatic' and new_snapshot is null and block is not null then
+            (select (b->>'category')::uuid from jsonb_array_elements(plan.snapshot->'blocks') b where (b->>'id')::uuid=block)
+            else capacity_category end
           where owner_id=actor and id=assignment.id;
       end if;
     end loop;
@@ -176,9 +171,9 @@ begin
     if p.generated then return 'true'; end if;
     if (input->>'revision')::bigint is distinct from (select revision from private.planner_settings where owner_id=actor) then return 'false'; end if;
     for selection in select value from jsonb_array_elements(input->'selections') loop
-      insert into private.assignments(owner_id,plan_id,task_id,source_list,origin,original_sequence,charged_block,block_id,category,capacity_block)
+      insert into private.assignments(owner_id,plan_id,task_id,source_list,origin,original_sequence,charged_block,block_id,category,capacity_block,capacity_category)
       values(actor,p.id,(selection->>'task_id')::uuid,(selection->>'source_list')::uuid,'automatic',
-        (selection->>'original_sequence')::bigint,(selection->>'charged_block')::uuid,(selection->>'charged_block')::uuid,(selection->>'category')::uuid,(selection->>'charged_block')::uuid);
+        (selection->>'original_sequence')::bigint,(selection->>'charged_block')::uuid,(selection->>'charged_block')::uuid,(selection->>'category')::uuid,(selection->>'charged_block')::uuid,(selection->>'category')::uuid);
     end loop;
     update private.plans set generated=true where owner_id=actor and id=p.id;
     update private.planner_settings set revision=revision+1 where owner_id=actor;
@@ -191,8 +186,8 @@ begin
     'lists',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'category',m.category) order by i.position),'[]')
       from private.items i join private.list_categories m on m.owner_id=i.owner_id and m.list_id=i.id where i.owner_id=actor and i.kind='regular'),
     'tasks',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'parent_id',i.parent_id) order by
-      (select min(d.local_date) from private.assignments a join private.plans d on d.owner_id=a.owner_id and d.id=a.plan_id
-        where a.owner_id=actor and a.task_id=i.id and a.source_list=i.parent_id and a.disposition='postponed' and d.local_date<today) nulls last,
+      case when exists(select from private.assignments a join private.plans d on d.owner_id=a.owner_id and d.id=a.plan_id
+        where a.owner_id=actor and a.task_id=i.id and a.source_list=i.parent_id and a.disposition='postponed' and d.local_date<today) then 0 else 1 end,
       i.position,i.id),'[]') from private.items i
       where i.owner_id=actor and i.kind='ordinary' and i.completion_id is null
       and not exists(select from private.assignments a where a.owner_id=actor and a.plan_id=p.id and a.task_id=i.id)),

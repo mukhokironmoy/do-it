@@ -370,3 +370,71 @@ test("board moves reconcile only on refresh and real unused capacity fills once"
     await f.db.close();
   }
 });
+
+test("refresh relocation consumes destination capacity while preserving original charge", async () => {
+  const f = await rotationFixture(["A", "B"], [1, 1]);
+  try {
+    const initial = (await f.call({ action: "ensure" })).plan!.assignments;
+    const category = crypto.randomUUID();
+    await f.change({ action: "category", id: category, title: "Other" });
+    await f.change({
+      action: "edit_day",
+      blocks: [
+        f.blocks[0],
+        { ...f.blocks[1], category, list_order: [f.lists[1]] },
+      ],
+    });
+    await f.change({ action: "map", list_id: f.lists[1], category });
+    const saved = await f.change({ action: "refresh" });
+    expect(
+      saved
+        .plan!.assignments.filter((a) => a.disposition === "active")
+        .map((a) => a.task.title),
+    ).toEqual(["A1", "B1"]);
+    expect(
+      saved.plan!.assignments.find((a) => a.task.title === "B1"),
+    ).toMatchObject({
+      charged_block: initial[1].charged_block,
+      original_sequence: 1,
+      block_id: f.blocks[1].id,
+    });
+    expect((await f.change({ action: "refresh" })).plan!.assignments).toEqual(
+      saved.plan!.assignments,
+    );
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("postponements on separate dates retain relative source order", async () => {
+  const f = await rotationFixture(["A"], [0]);
+  try {
+    const { owner } = await import("./database");
+    await f.call({ action: "ensure" });
+    const items = (await f.db.rpc(owner)) as { id: string; title: string }[];
+    for (const [date, title] of [
+      ["2026-12-21", "A3"],
+      ["2026-12-22", "A2"],
+    ]) {
+      await f.db.setDate(date);
+      await f.call({ action: "ensure" });
+      const task_id = items.find((t) => t.title === title)!.id;
+      await f.change({ action: "add", task_id, block_id: f.blocks[0].id });
+      await f.change({ action: "remove", task_id });
+    }
+    await f.change({
+      action: "template",
+      id: f.template,
+      title: "Next",
+      blocks: [{ ...f.blocks[0], n: 3 }],
+    });
+    await f.db.setDate("2026-12-23");
+    expect(
+      (await f.call({ action: "ensure" })).plan!.assignments.map(
+        (a) => a.task.title,
+      ),
+    ).toEqual(["A2", "A3", "A1"]);
+  } finally {
+    await f.db.close();
+  }
+});
