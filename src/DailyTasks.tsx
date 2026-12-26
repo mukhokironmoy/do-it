@@ -114,6 +114,12 @@ export function DailyTasks({ items }: { items: Item[] }) {
                 }
               >
                 <TemplateOptions state={state} />
+                {plan?.template_id &&
+                  !state.templates.some((t) => t.id === plan.template_id) && (
+                    <option value={plan.template_id}>
+                      {plan.snapshot.title} (saved snapshot)
+                    </option>
+                  )}
               </select>
             </label>
             <button
@@ -123,7 +129,13 @@ export function DailyTasks({ items }: { items: Item[] }) {
             >
               Use weekday default
             </button>
-            <button className="secondary" onClick={() => query.refetch()}>
+            <button
+              className="secondary"
+              onClick={() => {
+                void query.refetch();
+                void client.invalidateQueries({ queryKey: ["workspace"] });
+              }}
+            >
               Synchronize
             </button>
           </div>

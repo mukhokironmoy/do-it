@@ -360,6 +360,131 @@ test("manual assignments persist without duplicates, retain origins, and share c
     await expect(
       change({ action: "move", task_id: task, block_id: crypto.randomUUID() }),
     ).rejects.toThrow();
+    const movedList = await capture("regular", "Moved queue", board);
+    const category = crypto.randomUUID(),
+      template = crypto.randomUUID();
+    await change({ action: "category", id: category, title: "Moved work" });
+    await change({ action: "map", list_id: movedList, category });
+    await change({
+      action: "template",
+      id: template,
+      title: "Replacement",
+      blocks: [
+        {
+          id: second,
+          name: "Compatible",
+          category,
+          n: 1,
+          start: "",
+          end: "",
+          list_order: [],
+          excluded: [],
+        },
+      ],
+    });
+    await db.rpc(
+      owner,
+      {
+        id: other,
+        revision: 0,
+        request_id: crypto.randomUUID(),
+        parent: movedList,
+      },
+      "organize",
+    );
+    await change({ action: "override", template_id: template });
+    const moved = (await read()).plan!.assignments.find(
+      (a) => a.task_id === other,
+    )!;
+    expect(moved).toMatchObject({
+      source_list: list,
+      block_id: second,
+      disposition: "active",
+    });
+    const movedCompletion = crypto.randomUUID(),
+      replacementBlock = crypto.randomUUID();
+    await db.rpc(
+      owner,
+      {
+        action: "complete",
+        id: other,
+        revision: 1,
+        request_id: movedCompletion,
+      },
+      "change_task",
+    );
+    await change({
+      action: "template",
+      id: template,
+      title: "Replacement",
+      blocks: [
+        {
+          id: replacementBlock,
+          name: "New Block",
+          category,
+          n: 1,
+          start: "",
+          end: "",
+          list_order: [],
+          excluded: [],
+        },
+      ],
+    });
+    await change({ action: "override", template_id: template });
+    expect(
+      (await read()).plan!.assignments.find((a) => a.task_id === other)!.task
+        .completion!.id,
+    ).toBe(movedCompletion);
+    await db.rpc(
+      owner,
+      {
+        action: "undo",
+        id: other,
+        completion_id: movedCompletion,
+        request_id: crypto.randomUUID(),
+      },
+      "change_task",
+    );
+    expect(
+      (await read()).plan!.assignments.find((a) => a.task_id === other),
+    ).toMatchObject({
+      block_id: replacementBlock,
+      source_list: list,
+      disposition: "active",
+      task: { completion: null },
+    });
+    const current = (await read()).plan!.assignments.find(
+      (a) => a.task_id === other,
+    )!.task;
+    const finalCompletion = crypto.randomUUID();
+    await db.rpc(
+      owner,
+      {
+        action: "complete",
+        id: other,
+        revision: current.revision,
+        request_id: finalCompletion,
+      },
+      "change_task",
+    );
+    await change({ action: "override", template_id: null });
+    await db.rpc(
+      owner,
+      {
+        action: "undo",
+        id: other,
+        completion_id: finalCompletion,
+        request_id: crypto.randomUUID(),
+      },
+      "change_task",
+    );
+    expect(
+      (await read()).plan!.assignments.find((a) => a.task_id === other),
+    ).toMatchObject({
+      block_id: null,
+      disposition: "postponed",
+      task: { completion: null },
+    });
   } finally {
     await db.close();
   }

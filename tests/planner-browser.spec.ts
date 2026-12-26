@@ -114,6 +114,17 @@ for (const width of [390, 1280])
         await expect(
           page.getByRole("button", { name: "Draft", exact: true }),
         ).toBeVisible();
+        await capture("ordinary", "Arrived remotely", list);
+        await click("Synchronize");
+        await expect(
+          page
+            .getByLabel("Add existing Task to Manual Block")
+            .locator("option"),
+        ).toContainText([
+          "Select Task",
+          "Review — Inbox",
+          "Arrived remotely — Inbox",
+        ]);
         await navigate("Boards");
         await page
           .getByLabel("Add Review to today")
@@ -199,6 +210,17 @@ for (const width of [390, 1280])
         await expect(
           page.getByRole("heading", { name: "Today only", exact: true }),
         ).toBeVisible();
+        await page
+          .getByText("Templates and List categories", { exact: true })
+          .click();
+        page.once("dialog", (dialog) => dialog.accept());
+        await click("Delete Working day");
+        await expect(
+          page.getByRole("heading", { name: "Today only", exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByLabel("Template for this date").locator("option:checked"),
+        ).toHaveText("Working day (saved snapshot)");
         await page
           .getByLabel("Template for this date")
           .selectOption({ label: "Blank day" });

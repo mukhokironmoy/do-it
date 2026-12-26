@@ -117,6 +117,33 @@ language sql stable set search_path='' as $$
     '{"title":"Blank day","blocks":[],"blank":true}'::jsonb)
 $$;
 
+-- Undo can follow a template replacement that left completed placements intact.
+-- Restore into a compatible current Block, or keep the Task visibly postponed.
+create function private.restore_undone_placement() returns trigger
+language plpgsql set search_path='' as $$
+declare saved record; destination uuid;
+begin
+  for saved in select a.id,a.block_id,p.snapshot from private.assignments a
+    join private.plans p on p.owner_id=a.owner_id and p.id=a.plan_id
+    join private.owner o on o.id=a.owner_id
+    where a.owner_id=new.owner_id and a.task_id=new.id and a.disposition='active'
+      and p.local_date=(current_timestamp at time zone o.timezone)::date loop
+    if not private.block_accepts(new.owner_id,saved.snapshot,saved.block_id,new.parent_id) then
+      select (b->>'id')::uuid into destination from jsonb_array_elements(saved.snapshot->'blocks') b
+        where private.block_accepts(new.owner_id,saved.snapshot,(b->>'id')::uuid,new.parent_id) limit 1;
+      update private.assignments set block_id=destination,
+        disposition=case when destination is null then 'postponed' else 'active' end
+        where owner_id=new.owner_id and id=saved.id;
+      update private.planner_settings set revision=revision+1 where owner_id=new.owner_id;
+    end if;
+  end loop;
+  return new;
+end $$;
+create trigger restore_undone_placement after update of completion_id on private.items
+  for each row when (old.completion_id is not null and new.completion_id is null)
+  execute function private.restore_undone_placement();
+revoke all on function private.restore_undone_placement() from public,anon,authenticated;
+
 create function private.planner_state(actor uuid, day date) returns jsonb
 language sql stable set search_path='' as $$
   select jsonb_build_object(
@@ -138,7 +165,7 @@ declare
   actor uuid := auth.uid(); action text := input->>'action'; today date; plan_date date;
   request uuid := (input->>'request_id')::uuid; receipt private.task_requests%rowtype;
   selected uuid; new_snapshot jsonb; plan private.plans%rowtype; assignment private.assignments%rowtype;
-  task private.items%rowtype; block uuid; target uuid; sibling uuid; ordered uuid[];
+  task private.items%rowtype; current_list uuid; block uuid; target uuid; sibling uuid; ordered uuid[];
   saved jsonb; day_key text;
 begin
   if not exists(select from private.owner where id=actor) then raise insufficient_privilege; end if;
@@ -214,9 +241,10 @@ begin
     -- Completed assignments retain their historical placement even if its Block is gone.
     for assignment in select a.* from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id
       where a.owner_id=actor and a.plan_id=plan.id and i.completion_id is null and a.disposition='active' loop
-      if not private.block_accepts(actor,new_snapshot,assignment.block_id,assignment.source_list) then
+      select parent_id into current_list from private.items where owner_id=actor and id=assignment.task_id;
+      if not private.block_accepts(actor,new_snapshot,assignment.block_id,current_list) then
         select (b->>'id')::uuid into block from jsonb_array_elements(new_snapshot->'blocks') b
-          where private.block_accepts(actor,new_snapshot,(b->>'id')::uuid,assignment.source_list) limit 1;
+          where private.block_accepts(actor,new_snapshot,(b->>'id')::uuid,current_list) limit 1;
         update private.assignments set block_id=block,disposition=case when block is null then 'postponed' else 'active' end
           where owner_id=actor and id=assignment.id;
       end if;
@@ -258,5 +286,4 @@ end $$;
 revoke all on function public.planner(jsonb) from public,anon;
 revoke all on function private.validate_blocks(uuid,jsonb,boolean),private.block_accepts(uuid,jsonb,uuid,uuid),private.plan_snapshot(uuid,uuid),private.planner_state(uuid,date) from public,anon,authenticated;
 grant execute on function public.planner(jsonb) to authenticated;
-
 
