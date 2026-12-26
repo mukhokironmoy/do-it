@@ -26,7 +26,11 @@ export async function rpc<T>(
   name: string,
   args?: Record<string, unknown>,
 ): Promise<T> {
-  const { data, error } = await api!.rpc(name, args);
+  const { data, error } =
+    name === "planner" &&
+    (args?.input as { action?: string })?.action === "ensure"
+      ? await api!.functions.invoke("planner", { body: args })
+      : await api!.rpc(name, args);
   if (error) throw error;
   return data as T;
 }

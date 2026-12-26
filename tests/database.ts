@@ -1,10 +1,14 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
+import {
+  ensureAutomatic,
+  type RotationSnapshot,
+} from "../supabase/functions/_shared/horizontal";
 export const owner = crypto.randomUUID(),
   foreign = crypto.randomUUID();
 export async function database() {
   const db = new PGlite();
-  await db.exec(`create role authenticated; create role anon;
+  await db.exec(`create role authenticated; create role anon; create role service_role;
 create schema auth; create table auth.users(id uuid primary key);
 insert into auth.users values ('${owner}'),('${foreign}');
 create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
@@ -12,30 +16,105 @@ grant usage on schema auth to authenticated;`);
   for (const file of readdirSync("supabase/migrations").sort())
     await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
   await db.exec(`insert into private.owner(id) values ('${owner}')`);
+  const rpc = (
+    user: string | null,
+    args?: Record<string, unknown>,
+    name?: string,
+  ) =>
+    db.transaction(async (tx) => {
+      await tx.exec(
+        user ? "set local role authenticated" : "set local role anon",
+      );
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
+        user ?? "",
+      ]);
+      const result = name
+        ? await tx.query(
+            `select ${["task_details", "change_task", "organize", "planner"].includes(name) ? name : "change_task"}($1) as data`,
+            [args],
+          )
+        : args
+          ? await tx.query("select capture($1,$2,$3,$4) as data", [
+              args.request_id,
+              args.item_kind,
+              args.parent,
+              args.title,
+            ])
+          : await tx.query("select workspace() as data");
+      return (result.rows[0] as { data: unknown }).data;
+    });
+  const rotation = (
+    input: Record<string, unknown>,
+    user: string = owner,
+    role = "service_role",
+  ) =>
+    db.transaction(async (tx) => {
+      if (!["service_role", "authenticated", "anon"].includes(role))
+        throw new Error("Invalid test role");
+      await tx.exec(`set local role ${role}`);
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
+        user,
+      ]);
+      return (
+        await tx.query<{ data: unknown }>("select rotation($1,$2) as data", [
+          user,
+          input,
+        ])
+      ).rows[0].data;
+    });
+  let interleave: (() => Promise<void>) | undefined;
   return {
     close: () => db.close(),
-    rpc: (user: string | null, args?: Record<string, unknown>, name?: string) =>
-      db.transaction(async (tx) => {
-        await tx.exec(
-          user ? "set local role authenticated" : "set local role anon",
+    rotation,
+    beforePlanningCommit: (callback: () => Promise<void>) => {
+      interleave = callback;
+    },
+    setDate: async (date: string) => {
+      // Test-only clock; production continues to use the database server clock.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+        throw new Error("Invalid test date");
+      await db.exec(
+        `create or replace function private.test_now() returns timestamptz language sql stable as $$ select '${date}T06:00:00Z'::timestamptz $$`,
+      );
+      for (const row of (
+        await db.query<{ definition: string }>(
+          `select pg_get_functiondef(p.oid) as definition from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' and (pg_get_functiondef(p.oid) ilike '%current_timestamp%' or pg_get_functiondef(p.oid) ilike '%clock_timestamp()%')`,
+        )
+      ).rows)
+        await db.exec(
+          row.definition.replaceAll(
+            /current_timestamp|clock_timestamp\(\)/gi,
+            "private.test_now()",
+          ),
         );
-        await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
-          user ?? "",
-        ]);
-        const result = name
-          ? await tx.query(
-              `select ${["task_details", "change_task", "organize", "planner"].includes(name) ? name : "change_task"}($1) as data`,
-              [args],
-            )
-          : args
-            ? await tx.query("select capture($1,$2,$3,$4) as data", [
-                args.request_id,
-                args.item_kind,
-                args.parent,
-                args.title,
-              ])
-            : await tx.query("select workspace() as data");
-        return (result.rows[0] as { data: unknown }).data;
-      }),
+    },
+    rpc: async (
+      user: string | null,
+      args?: Record<string, unknown>,
+      name?: string,
+    ) => {
+      const state = await rpc(user, args, name);
+      if (name !== "planner" || args?.action !== "ensure") return state;
+      const plan = state as {
+        today: string;
+        plan: { local_date: string } | null;
+      };
+      if (!plan.plan || plan.plan.local_date !== plan.today) return state;
+      return ensureAutomatic(
+        args,
+        async () =>
+          (await rotation({ action: "snapshot" }, user!)) as RotationSnapshot,
+        async (revision, selections) => {
+          const callback = interleave;
+          interleave = undefined;
+          await callback?.();
+          return (await rotation(
+            { action: "commit", revision, selections },
+            user!,
+          )) as boolean;
+        },
+        () => rpc(user, { action: "read", date: plan.today }, "planner"),
+      );
+    },
   };
 }

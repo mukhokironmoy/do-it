@@ -1,6 +1,6 @@
 ﻿# Do It
 
-Supports saved manual Daily Plans and reusable Day Templates, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
+Supports automatic Horizontal Rotation and saved manual Daily Plans, reusable Day Templates, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
 
 ## Local setup
 
@@ -47,4 +47,14 @@ Set weekday defaults or choose a template for a particular date. A date override
 
 `planner({input: {action: 'ensure', date?}})` opens today's single persisted plan; `read` returns saved state without allocation. Future dates expose template assignments without creating a plan; missing past dates remain missing. Mutations require a stable `request_id` and the returned planner `revision`. Retry the same payload after an unconfirmed save, or reload the revision to resolve a conflict. **Synchronize**, focus and reconnect refetch persisted state without rebuilding it. Both views use the same Task details, completion and exact Undo operations. Completion records link to an existing dated assignment when present and keep direct unallocated completions separate.
 
-The planner API tests cover precedence, blank fallback, nested ownership checks, snapshots, exclusions, unmapping, template deletion, conflicting revisions, concurrent opens, assignment order and origin, and completion/Undo. Browser tests cover these manual workflows at 390px touch and 1280px desktop, including reload and retry after a committed response is lost. Automatic allocation, recurring work, explicit recalculation, dated schedules and rollover remain with subsequent release tickets. Independent-session lock contention still requires live Supabase verification; PGlite serializes test transactions.
+The planner API tests cover precedence, blank fallback, nested ownership checks, snapshots, exclusions, unmapping, template deletion, conflicting revisions, concurrent opens, assignment order and origin, and completion/Undo. Browser tests cover these workflows at 390px touch and 1280px desktop, including reload and retry after a committed response is lost. Recurring work, explicit recalculation, dated schedules and rollover remain with subsequent release tickets. Independent-session lock contention still requires live Supabase verification; PGlite serializes test transactions.
+
+## Automatic allocation
+
+Deploy the planner Edge Function after applying all migrations: `supabase functions deploy planner --no-verify-jwt`. The function verifies the access token with Auth itself (including publishable-key clients). For local development run `supabase functions serve planner --no-verify-jwt`. Supabase provides the function's server-only URL, anon key and service role key; never copy the service role key into the SPA configuration.
+
+The application sends ensure requests to this function. It first resolves the saved day through the authenticated planner RPC, then reads a consistent planning snapshot and runs the TypeScript selector on the server. The service-only `rotation` RPC atomically commits against the snapshot revision. Queue edits, completion, Undo and planner mutations invalidate stale calculations, which are retried from fresh state. The generated flag is saved even for an empty or blank day. A failed invocation before commit can safely be retried; a successful commit cannot be duplicated. The underlying planner RPC alone creates the dated snapshot without running selection.
+
+Regular Lists take circular turns across compatible Blocks, skipping empty, unmapped and excluded Lists. Completion commits category progress across templates: the next day resumes from the earliest unfinished automatic assignment, or after the last selection if all completed. Original sequence, source List and charged Block survive display movement. Manual extras and direct unallocated completions do not advance rotation. Reload, synchronization and completion preserve the saved checklist and never refill capacity.
+
+The rotation tests exercise all five partial-completion examples with controlled dates, equivalent immediate Undo paths, the six-assignment example, shared category progress, blank days, exhausted queues, manual/direct completions, stale retries, atomic rollback and server-only commit authorization. Browser tests verify saved automatic checklists and no refill after completion on mobile and desktop. The Edge Function deployment and independent live sessions require configured Supabase credentials; isolated tests execute the same planning orchestration and migrations through a local transport adapter.

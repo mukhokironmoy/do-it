@@ -9,4 +9,6 @@
 
 | [04: Day Templates and manual Daily Tasks](issues/04-templates-manual-plans.md) | resolved | Template/manual planner API and desktop/touch workflows pass, including snapshots and save retry; live Supabase checks require configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 04.
+| [05: Automatic allocation and Horizontal Rotation](issues/05-horizontal-rotation.md) | resolved | Server-side selection, atomic revision checks, all partial-completion/Undo examples and desktop/mobile persistence checks pass. Live deployment/session contention requires configured Supabase. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 05.
