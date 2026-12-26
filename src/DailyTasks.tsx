@@ -139,6 +139,14 @@ export function DailyTasks({ items }: { items: Item[] }) {
               Synchronize
             </button>
           </div>
+          {today && (
+            <button
+              disabled={planner.mutation.isPending}
+              onClick={() => change({ action: "refresh" })}
+            >
+              Refresh
+            </button>
+          )}
           <TemplateSettings planner={planner} items={items} />
           {plan ? (
             <>
@@ -269,6 +277,18 @@ export function DailyTasks({ items }: { items: Item[] }) {
                                   }
                                 >
                                   Earlier {a.task.title}
+                                </button>
+                                <button
+                                  className="secondary"
+                                  disabled={planner.mutation.isPending}
+                                  onClick={() =>
+                                    change({
+                                      action: "remove",
+                                      task_id: a.task_id,
+                                    })
+                                  }
+                                >
+                                  Postpone {a.task.title} until Tomorrow
                                 </button>
                                 <label>
                                   Move {a.task.title}

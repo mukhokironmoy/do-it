@@ -94,14 +94,18 @@ grant usage on schema auth to authenticated;`);
       name?: string,
     ) => {
       const state = await rpc(user, args, name);
-      if (name !== "planner" || args?.action !== "ensure") return state;
+      if (
+        name !== "planner" ||
+        !["ensure", "refresh"].includes(String(args?.action))
+      )
+        return state;
       const plan = state as {
         today: string;
         plan: { local_date: string } | null;
       };
       if (!plan.plan || plan.plan.local_date !== plan.today) return state;
       return ensureAutomatic(
-        args,
+        args!,
         async () =>
           (await rotation({ action: "snapshot" }, user!)) as RotationSnapshot,
         async (revision, selections) => {

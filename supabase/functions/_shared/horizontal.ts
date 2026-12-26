@@ -14,6 +14,12 @@ export type RotationSnapshot = {
       }[];
     };
   };
+  assignments?: {
+    source_list: string;
+    category: string;
+    original_sequence: number;
+    capacity_block: string | null;
+  }[];
   lists: { id: string; category: string }[];
   tasks: { id: string; parent_id: string }[];
   history: {
@@ -48,6 +54,11 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
       after: !unfinished,
     });
   }
+  const existing = snapshot.assignments ?? [];
+  for (const a of existing)
+    cursors.set(a.category, { list: a.source_list, after: true });
+  const sequence =
+    Math.max(-1, ...existing.map((a) => a.original_sequence)) + 1;
   for (const block of snapshot.plan.snapshot.blocks) {
     const mapped = snapshot.lists
       .filter((l) => l.category === block.category)
@@ -60,7 +71,14 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
     let empty = 0;
     for (
       let count = 0;
-      count < block.n && ring.length && empty < ring.length;
+      count <
+        Math.max(
+          0,
+          block.n -
+            existing.filter((a) => a.capacity_block === block.id).length,
+        ) &&
+      ring.length &&
+      empty < ring.length;
     ) {
       const list = ring[position++ % ring.length];
       const task =
@@ -80,7 +98,7 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
         source_list: list,
         category: block.category,
         charged_block: block.id,
-        original_sequence: selected.length,
+        original_sequence: sequence + selected.length,
       });
       cursors.set(block.category, { list, after: true });
       count++;

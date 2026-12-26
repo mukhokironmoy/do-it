@@ -28,7 +28,9 @@ export async function rpc<T>(
 ): Promise<T> {
   const { data, error } =
     name === "planner" &&
-    (args?.input as { action?: string })?.action === "ensure"
+    ["ensure", "refresh"].includes(
+      (args?.input as { action?: string })?.action ?? "",
+    )
       ? await api!.functions.invoke("planner", { body: args })
       : await api!.rpc(name, args);
   if (error) throw error;

@@ -47,7 +47,7 @@ Deno.serve(async (request: Request) => {
       plan: { local_date: string } | null;
     }>(user, "planner", { input });
     if (
-      input.action !== "ensure" ||
+      !["ensure", "refresh"].includes(input.action) ||
       !state.plan ||
       state.plan.local_date !== state.today
     )

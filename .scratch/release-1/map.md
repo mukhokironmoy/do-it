@@ -11,4 +11,6 @@
 
 | [05: Automatic allocation and Horizontal Rotation](issues/05-horizontal-rotation.md) | resolved | Server-side selection, atomic revision checks, all partial-completion/Undo examples and desktop/mobile persistence checks pass. Live deployment/session contention requires configured Supabase. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 05.
+| [06: Postponement, refresh and manual overrides](issues/06-postpone-refresh.md) | resolved | API, keyboard/touch reload workflows, capacity and template replacement checks pass; live Supabase contention requires configuration. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 06.
