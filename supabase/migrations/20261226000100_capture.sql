@@ -42,7 +42,7 @@ begin
 end $$;
 
 create function public.capture(request_id uuid, item_kind text, parent uuid, title text)
-returns uuid language plpgsql security invoker set search_path = '' as $$
+returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   actor uuid := auth.uid();
   saved private.items%rowtype;
@@ -58,9 +58,9 @@ begin
     end if;
   else
     insert into private.items(owner_id,id,kind,parent_id,title)
-      values(actor,request_id,item_kind,parent,btrim(title));
+      values(actor,request_id,item_kind,parent,btrim(title)) returning * into saved;
   end if;
-  return request_id;
+  return jsonb_build_object('id',saved.id,'revision',saved.position);
 end $$;
 
 revoke execute on function public.workspace(), public.capture(uuid,text,uuid,text) from public, anon;

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** blocked
+**Status:** needs-info
 
 - [ ] Provision one owner with closed registration. Sign in, reload a protected route and sign out. Anonymous and foreign sessions cannot access owner records, including through nested references.
 - [x] Daily Tasks opens by default with a useful empty state and accessible navigation to Boards on desktop and mobile.

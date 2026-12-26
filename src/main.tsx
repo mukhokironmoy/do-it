@@ -87,35 +87,21 @@ function App() {
     </main>
   );
 }
-function Workspace({
-  user,
-  signOut,
-  busy,
-  error,
-}: {
+type WorkspaceProps = {
   user: string;
   signOut: () => void;
   busy: boolean;
   error: string;
-}) {
+};
+function Workspace(props: WorkspaceProps) {
   const [client] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={client}>
-      <Shell {...{ user, signOut, busy, error }} />
+      <Shell {...props} />
     </QueryClientProvider>
   );
 }
-function Shell({
-  user,
-  signOut,
-  busy,
-  error,
-}: {
-  user: string;
-  signOut: () => void;
-  busy: boolean;
-  error: string;
-}) {
+function Shell({ user, signOut, busy, error }: WorkspaceProps) {
   const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey: ["workspace"],
