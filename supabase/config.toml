@@ -4,4 +4,5 @@ schemas = ["public"]
 [auth]
 enable_signup = false
 [auth.email]
-enable_signup = false
+# Enable the email provider for provisioned users. Global signup stays closed.
+enabled = true

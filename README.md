@@ -16,6 +16,8 @@ insert into private.owner (id) values ('REPLACE_WITH_AUTH_USER_UUID');
 
 The singleton constraint prevents a second owner. Other Auth users have no workspace access. Keep private out of the exposed schemas. Use a dedicated project with no unrelated public tables.
 
+If a local test owner already exists, identify its email in SQL Editor with `select email from auth.users join private.owner using (id);` and set a new password in Studio for that test user. Keep the email provider enabled for password login while disabling global registration.
+
 Create an ignored `.env.local` using the API URL and publishable key from Supabase.
 
 ```
