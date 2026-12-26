@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { rpc, type Item, type TaskDetails } from "./api";
 import { TaskCard, UndoCompletion } from "./Task";
+import { Organization } from "./Organization";
 
 function subscribe(refresh: () => void) {
   window.addEventListener("draft-change", refresh);
@@ -102,6 +103,10 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
       void client.invalidateQueries({ queryKey: ["workspace"] });
     },
   });
+  const movement = useMutation({
+    mutationFn: (input: Record<string, unknown>) => rpc("organize", { input }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["workspace"] }),
+  });
   const complete = (task: Item) => {
     if (!completion.isPending && !completion.isError)
       completion.mutate({
@@ -130,6 +135,22 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
   return (
     <>
       <h1>Boards</h1>
+      {movement.isError && (
+        <p role="alert">
+          Move unconfirmed. {movement.error.message}{" "}
+          <button onClick={() => movement.mutate(movement.variables!)}>
+            Retry move
+          </button>
+          <button
+            onClick={() => {
+              movement.reset();
+              void client.invalidateQueries({ queryKey: ["workspace"] });
+            }}
+          >
+            Reload workspace
+          </button>
+        </p>
+      )}
       {completion.isError && (
         <p role="alert">
           Completion unconfirmed.{" "}
@@ -156,16 +177,22 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
         />
       )}
       <div className="flex flex-wrap items-center gap-4 mb-6">
-        <div className="flex gap-2 overflow-x-auto p-1">
+        <div
+          aria-label="Board selector"
+          className="flex max-w-full gap-2 overflow-x-auto p-1"
+        >
           {boards.map((b) => (
-            <button
-              className="shrink-0"
-              key={b.id}
-              aria-pressed={b === current}
-              onClick={() => select(b.id)}
-            >
-              {b.title}
-            </button>
+            <div key={b.id} className="flex shrink-0 gap-1">
+              <button
+                className="shrink-0"
+                key={b.id}
+                aria-pressed={b === current}
+                onClick={() => select(b.id)}
+              >
+                {b.title}
+              </button>
+              <Organization item={b} items={items} />
+            </div>
           ))}
         </div>
         <Capture user={user} kind="board" label="Board name" select={select} />
@@ -186,7 +213,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
               </button>
             ))}
           </div>
-          <div className="flex items-start gap-5 overflow-x-auto py-5">
+          <div className="queue-workspace flex items-start gap-5 overflow-x-auto py-5">
             {lists.map((list) => (
               <section
                 key={list.id}
@@ -196,16 +223,77 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                 <h2 tabIndex={-1} id={list.id}>
                   {list.title}
                 </h2>
+                <Organization item={list} items={items} />
+                <div
+                  data-drop-list={list.id}
+                  className="min-h-11 rounded border border-dashed border-stone-300 p-2"
+                >
+                  Drop here to append
+                </div>
                 <ul className="my-4 grid gap-2">
                   {items
                     .filter((i) => i.parent_id === list.id)
                     .map((task) => (
-                      <li key={task.id} className="rounded-xl bg-stone-100 p-4">
+                      <li
+                        key={task.id}
+                        data-drop-list={list.id}
+                        data-drop-before={task.id}
+                        className="rounded-xl bg-stone-100 p-4"
+                      >
+                        <button
+                          className="secondary touch-none"
+                          aria-label={"Drag " + task.title}
+                          disabled={movement.isPending || movement.isError}
+                          onPointerDown={(e) => {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          }}
+                          onPointerMove={(e) => {
+                            if (!e.currentTarget.hasPointerCapture(e.pointerId))
+                              return;
+                            const bounds = e.currentTarget
+                              .closest(".queue-workspace")
+                              ?.getBoundingClientRect();
+                            if (bounds)
+                              e.currentTarget
+                                .closest(".queue-workspace")
+                                ?.scrollBy({
+                                  left:
+                                    e.clientX > bounds.right - 50
+                                      ? 20
+                                      : e.clientX < bounds.left + 50
+                                        ? -20
+                                        : 0,
+                                });
+                            if (e.clientY > window.innerHeight - 60)
+                              window.scrollBy(0, 20);
+                            if (e.clientY < 60) window.scrollBy(0, -20);
+                          }}
+                          onPointerUp={(e) => {
+                            const target = document
+                              .elementFromPoint(e.clientX, e.clientY)
+                              ?.closest<HTMLElement>("[data-drop-list]");
+                            if (
+                              !target ||
+                              target.dataset.dropBefore === task.id
+                            )
+                              return;
+                            movement.mutate({
+                              id: task.id,
+                              revision: task.revision,
+                              request_id: crypto.randomUUID(),
+                              parent: target.dataset.dropList,
+                              before: target.dataset.dropBefore ?? null,
+                            });
+                          }}
+                        >
+                          Drag
+                        </button>
                         <TaskCard
                           task={task}
                           complete={complete}
                           pending={completion.isPending || completion.isError}
                         />
+                        <Organization item={task} items={items} />
                       </li>
                     ))}
                 </ul>

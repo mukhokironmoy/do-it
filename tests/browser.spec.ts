@@ -33,7 +33,7 @@ for (const width of [390, 1280])
               const args =
                 name === "capture"
                   ? req.postDataJSON()
-                  : ["change_task", "task_details"].includes(name!)
+                  : ["change_task", "task_details", "organize"].includes(name!)
                     ? req.postDataJSON().input
                     : undefined;
               let json;
@@ -41,7 +41,7 @@ for (const width of [390, 1280])
                 json = await db.rpc(
                   req.headers().authorization === "Bearer test" ? owner : null,
                   args,
-                  name === "change_task" || name === "task_details"
+                  ["change_task", "task_details", "organize"].includes(name!)
                     ? name
                     : undefined,
                 );
@@ -117,14 +117,169 @@ for (const width of [390, 1280])
             page.getByRole("heading", { name: "Home " + suffix }),
           ).toBeVisible();
           await expect(page.getByText("Draft", { exact: true })).toHaveCount(0);
+          await add("List name", "Home queue");
+          await click("Work " + suffix);
+          const organize = async (title: string) => {
+            const button = page.getByRole("button", {
+              name: "Organize " + title,
+              exact: true,
+            });
+            if (width === 390) await button.tap();
+            else {
+              await button.focus();
+              await page.keyboard.press("Enter");
+            }
+            return page.getByRole("dialog", {
+              name: "Organize " + title,
+              exact: true,
+            });
+          };
+          let organization = await organize("Home " + suffix);
+          await organization
+            .getByLabel("Name", { exact: true })
+            .fill("Personal " + suffix);
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          organization = await organize("Personal " + suffix);
+          await organization
+            .getByLabel("Name", { exact: true })
+            .fill("Home " + suffix);
+          await organization
+            .getByRole("combobox", { name: "Position", exact: true })
+            .selectOption({ label: "Before Work " + suffix });
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          organization = await organize("Reading");
+          await organization
+            .getByLabel("Name", { exact: true })
+            .fill("Research");
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          organization = await organize("Writing");
+          await organization
+            .getByRole("combobox", { name: "Position", exact: true })
+            .selectOption({ label: "Before Research" });
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          organization = await organize("Edit");
+          await organization
+            .getByRole("combobox", { name: "Position", exact: true })
+            .selectOption({ label: "Before Draft" });
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          organization = await organize("Draft");
+          await organization
+            .getByLabel("Destination Board")
+            .selectOption({ label: "Home " + suffix });
+          await organization
+            .getByLabel("Destination List")
+            .selectOption({ label: "Home queue" });
+          await click("Cancel");
+          await page.reload();
+          await expect(
+            page.getByRole("button", { name: "Draft", exact: true }),
+          ).toBeVisible();
+          organization = await organize("Draft");
+          await organization
+            .getByLabel("Destination Board")
+            .selectOption({ label: "Home " + suffix });
+          await organization
+            .getByLabel("Destination List")
+            .selectOption({ label: "Home queue" });
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
+          await expect(
+            page.getByRole("button", { name: "Draft", exact: true }),
+          ).toHaveCount(0);
+          await click("Home " + suffix);
+          await page.reload();
+          await expect(
+            page.getByRole("button", { name: "Draft", exact: true }),
+          ).toBeVisible();
+          organization = await organize("Draft");
+          await organization
+            .getByLabel("Destination Board")
+            .selectOption({ label: "Work " + suffix });
+          await organization
+            .getByLabel("Destination List")
+            .selectOption({ label: "Writing" });
+          await click("Save organization");
+          await expect(organization).toHaveCount(0);
           await click("Work " + suffix);
           await page.reload();
+          const queues = page.locator("section[aria-labelledby]");
+          await expect(queues.nth(0).getByRole("heading")).toHaveText(
+            "Writing",
+          );
+          await expect(queues.nth(1).getByRole("heading")).toHaveText(
+            "Research",
+          );
+          await expect(
+            queues
+              .nth(0)
+              .locator("li")
+              .nth(0)
+              .getByRole("button", { name: "Edit", exact: true }),
+          ).toBeVisible();
+          await expect(
+            queues
+              .nth(0)
+              .locator("li")
+              .nth(1)
+              .getByRole("button", { name: "Draft", exact: true }),
+          ).toBeVisible();
           await expect(
             page.getByRole("button", { name: "Draft", exact: true }),
           ).toBeVisible();
           await expect(
             page.getByRole("button", { name: "Edit", exact: true }),
           ).toBeVisible();
+          if (width === 1280) {
+            const handle = page.getByRole("button", {
+              name: "Drag Draft",
+              exact: true,
+            });
+            const target = page.getByRole("button", {
+              name: "Edit",
+              exact: true,
+            });
+            await handle.scrollIntoViewIfNeeded();
+            const start = (await handle.boundingBox())!;
+            const end = (await target.boundingBox())!;
+            await page.mouse.move(
+              start.x + start.width / 2,
+              start.y + start.height / 2,
+            );
+            await page.mouse.down();
+            await page.mouse.move(
+              end.x + end.width / 2,
+              end.y + end.height / 2,
+              { steps: 8 },
+            );
+            await page.mouse.up();
+            await expect(
+              queues
+                .nth(0)
+                .locator("li")
+                .nth(0)
+                .getByRole("button", { name: "Draft", exact: true }),
+            ).toBeVisible();
+            await page.reload();
+            await expect(
+              queues
+                .nth(0)
+                .locator("li")
+                .nth(0)
+                .getByRole("button", { name: "Draft", exact: true }),
+            ).toBeVisible();
+          }
+          await expect(
+            page.getByLabel("Board selector").getByRole("button").first(),
+          ).toHaveText("Home " + suffix);
+          await expect(page.locator("body")).toHaveJSProperty(
+            "scrollWidth",
+            width,
+          );
           await click("Draft");
           const dialog = page.getByRole("dialog", { name: "Task details" });
           await expect(dialog).toBeVisible();

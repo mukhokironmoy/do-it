@@ -1,4 +1,4 @@
-﻿import { PGlite } from "@electric-sql/pglite";
+import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
 export const owner = crypto.randomUUID(),
   foreign = crypto.randomUUID();
@@ -24,7 +24,7 @@ grant usage on schema auth to authenticated;`);
         ]);
         const result = name
           ? await tx.query(
-              `select ${name === "task_details" ? "task_details" : "change_task"}($1) as data`,
+              `select ${["task_details", "change_task", "organize"].includes(name) ? name : "change_task"}($1) as data`,
               [args],
             )
           : args
