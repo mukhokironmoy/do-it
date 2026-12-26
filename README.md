@@ -1,6 +1,6 @@
 ﻿# Do It
 
-Supports a private Daily Tasks landing page, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards.
+Supports saved manual Daily Plans and reusable Day Templates, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
 
 ## Local setup
 
@@ -38,3 +38,13 @@ Task details use `task_details({input: {id}})` and mutations use `change_task({i
 The completion tests verify rollback, ownership, stale edits (including shared label colors), competing requests and request replay after renaming. PGlite serializes its connections, so independent Supabase sessions are still needed to validate actual database lock contention. The browser workflows cover desktop and touch, failed-save input retention, typing during conflict recovery, reusable labels, checklist blocking, completion, Undo and persistence after reload. A dropped completion response followed by focus synchronization still exposes retry and exact Undo. Use the live mode below to repeat those workflows against Supabase after applying all migrations.
 
 To exercise real Auth and PostgREST, use a disposable provisioned project in .env.local and set LIVE=1, TEST_EMAIL and TEST_PASSWORD in the shell before running `npm test`. The browser workflows create persistent records. The lost-response simulation runs only in the offline suite.
+
+## Templates and manual Daily Plans
+
+Open Daily Tasks to save today's plan in the owner's timezone (initially Asia/Kolkata). Under **Templates and List categories**, create categories, map Lists, and create reusable templates with ordered Blocks, N and optional contextual times. Lists can also be mapped directly on Boards. Matching Lists contribute by default; the template editor can exclude them and change their order independently of Boards. Unmapping preserves Tasks and saved records.
+
+Set weekday defaults or choose a template for a particular date. A date override takes precedence, including an explicit blank day. **Use weekday default** removes that override. Today's saved snapshot stays unchanged when a reusable template is edited or deleted; deleting a template clears its date and weekday references. **Edit this day only** changes the saved snapshot. Blank days accept custom Blocks and any existing Task. Other days accept Tasks from compatible, included Lists. Add from either Boards or Daily Tasks, then move or reorder with the menu controls. Manual additions may exceed N and never reorder the source queue. Replacing a day's template retains compatible pending work and postpones incompatible work; completion history remains intact.
+
+`planner({input: {action: 'ensure', date?}})` opens today's single persisted plan; `read` returns saved state without allocation. Future dates expose template assignments without creating a plan; missing past dates remain missing. Mutations require a stable `request_id` and the returned planner `revision`. Retry the same payload after an unconfirmed save, or reload the revision to resolve a conflict. **Synchronize**, focus and reconnect refetch persisted state without rebuilding it. Both views use the same Task details, completion and exact Undo operations. Completion records link to an existing dated assignment when present and keep direct unallocated completions separate.
+
+The planner API tests cover precedence, blank fallback, nested ownership checks, snapshots, exclusions, unmapping, template deletion, conflicting revisions, concurrent opens, assignment order and origin, and completion/Undo. Browser tests cover these manual workflows at 390px touch and 1280px desktop, including reload and retry after a committed response is lost. Automatic allocation, recurring work, explicit recalculation, dated schedules and rollover remain with subsequent release tickets. Independent-session lock contention still requires live Supabase verification; PGlite serializes test transactions.

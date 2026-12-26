@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { api, rpc, type Item } from "./api";
 import { Boards } from "./Boards";
+import { DailyTasks } from "./DailyTasks";
 import "./style.css";
 
 function App() {
@@ -148,22 +149,7 @@ function Shell({ user, signOut, busy, error }: WorkspaceProps) {
               path="/boards"
               element={<Boards user={user} items={query.data} />}
             />
-            <Route
-              path="*"
-              element={
-                <>
-                  <h1>Daily Tasks</h1>
-                  <section className="panel max-w-xl">
-                    <h2>Nothing planned for today</h2>
-                    <p className="my-4">
-                      Collect tasks in a list on your Boards. They’ll stay there
-                      until you plan them.
-                    </p>
-                    <NavLink to="/boards">Open Boards →</NavLink>
-                  </section>
-                </>
-              }
-            />
+            <Route path="*" element={<DailyTasks items={query.data} />} />
           </Routes>
         )}
       </main>

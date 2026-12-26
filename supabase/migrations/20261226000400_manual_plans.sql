@@ -1,0 +1,262 @@
+create table private.planner_settings (
+  owner_id uuid primary key references private.owner,
+  revision bigint not null default 0
+);
+create table private.categories (
+  owner_id uuid not null references private.owner,
+  id uuid not null,
+  title text not null check(length(btrim(title)) between 1 and 250),
+  primary key(owner_id,id)
+);
+create table private.list_categories (
+  owner_id uuid not null,
+  list_id uuid not null,
+  category uuid not null,
+  primary key(owner_id,list_id),
+  foreign key(owner_id,list_id) references private.items(owner_id,id),
+  foreign key(owner_id,category) references private.categories(owner_id,id)
+);
+create table private.templates (
+  owner_id uuid not null references private.owner,
+  id uuid not null,
+  title text not null check(length(btrim(title)) between 1 and 250),
+  blocks jsonb not null,
+  primary key(owner_id,id)
+);
+create table private.template_days (
+  owner_id uuid not null references private.owner,
+  day text not null,
+  template_id uuid,
+  primary key(owner_id,day),
+  foreign key(owner_id,template_id) references private.templates(owner_id,id) on delete cascade
+);
+create table private.plans (
+  owner_id uuid not null references private.owner,
+  local_date date not null,
+  id uuid not null default gen_random_uuid(),
+  template_id uuid,
+  snapshot jsonb not null,
+  primary key(owner_id,local_date),
+  unique(owner_id,id)
+);
+create table private.assignments (
+  owner_id uuid not null,
+  plan_id uuid not null,
+  task_id uuid not null,
+  id uuid not null default gen_random_uuid(),
+  source_list uuid not null,
+  origin text not null default 'manual' check(origin in ('manual','automatic')),
+  original_sequence bigint,
+  charged_block uuid,
+  block_id uuid,
+  position bigint generated always as identity,
+  disposition text not null default 'active' check(disposition in ('active','postponed')),
+  primary key(owner_id,plan_id,task_id),
+  unique(owner_id,id),
+  foreign key(owner_id,plan_id) references private.plans(owner_id,id),
+  foreign key(owner_id,task_id) references private.items(owner_id,id),
+  foreign key(owner_id,source_list) references private.items(owner_id,id)
+);
+alter table private.planner_settings enable row level security;
+alter table private.categories enable row level security;
+alter table private.list_categories enable row level security;
+alter table private.templates enable row level security;
+alter table private.template_days enable row level security;
+alter table private.plans enable row level security;
+alter table private.assignments enable row level security;
+
+alter table private.completions drop constraint completions_assignment_id_check;
+alter table private.completions add foreign key(owner_id,assignment_id) references private.assignments(owner_id,id);
+-- Both views use change_task. Link allocated completion to its saved assignment;
+-- a direct Board completion has no assignment and must not create one.
+create function private.link_completion_assignment() returns trigger
+language plpgsql set search_path='' as $$
+begin
+  select a.id into new.assignment_id from private.assignments a join private.plans p
+    on p.owner_id=a.owner_id and p.id=a.plan_id
+    where a.owner_id=new.owner_id and a.task_id=new.task_id and p.local_date=new.local_date;
+  return new;
+end $$;
+create trigger completion_assignment before insert on private.completions
+  for each row execute function private.link_completion_assignment();
+revoke all on function private.link_completion_assignment() from public,anon,authenticated;
+
+-- Configuration is validated at the authenticated boundary, including nested IDs.
+create function private.validate_blocks(actor uuid, blocks jsonb, blank boolean) returns void
+language plpgsql set search_path='' as $$
+declare b jsonb; list_id uuid;
+begin
+  if jsonb_typeof(blocks) is distinct from 'array' then raise exception 'Invalid Blocks'; end if;
+  if (select count(*)<>count(distinct value->>'id') from jsonb_array_elements(blocks)) then raise exception 'Duplicate Block'; end if;
+  for b in select value from jsonb_array_elements(blocks) loop
+    if (b->>'id')::uuid is null or coalesce(length(btrim(b->>'name')),0) not between 1 and 250
+      or (b->>'n')::integer is null or (b->>'n')::integer < 0
+      or jsonb_typeof(b->'list_order') is distinct from 'array'
+      or jsonb_typeof(b->'excluded') is distinct from 'array' then raise exception 'Invalid Block'; end if;
+    if not blank and b->>'category' is null then raise exception 'Category required'; end if;
+    if b->>'category' is not null and not exists(select from private.categories where owner_id=actor and id=(b->>'category')::uuid) then raise exception 'Category unavailable'; end if;
+    if nullif(b->>'start','') is not null then perform (b->>'start')::time; end if;
+    if nullif(b->>'end','') is not null then perform (b->>'end')::time; end if;
+    for list_id in select value::text::uuid from jsonb_array_elements_text((b->'list_order') || (b->'excluded')) loop
+      if not exists(select from private.items where owner_id=actor and id=list_id and kind='regular') then raise exception 'List unavailable'; end if;
+    end loop;
+    if (select count(*)<>count(distinct value) from jsonb_array_elements_text(b->'list_order')) then raise exception 'Duplicate List'; end if;
+  end loop;
+end $$;
+
+create function private.block_accepts(actor uuid, snapshot jsonb, block uuid, list_id uuid) returns boolean
+language sql stable set search_path='' as $$
+  select exists(select from jsonb_array_elements(snapshot->'blocks') b where (b->>'id')::uuid=block and
+    ((snapshot->>'blank')::boolean or (not (b->'excluded') ? list_id::text and exists(
+      select from private.list_categories m where m.owner_id=actor and m.list_id=$4 and m.category=(b->>'category')::uuid))))
+$$;
+
+create function private.plan_snapshot(actor uuid, template uuid) returns jsonb
+language sql stable set search_path='' as $$
+  select coalesce((select jsonb_build_object('title',title,'blocks',blocks,'blank',false) from private.templates where owner_id=actor and id=template),
+    '{"title":"Blank day","blocks":[],"blank":true}'::jsonb)
+$$;
+
+create function private.planner_state(actor uuid, day date) returns jsonb
+language sql stable set search_path='' as $$
+  select jsonb_build_object(
+    'revision',(select revision from private.planner_settings where owner_id=actor),
+    'today',(select (current_timestamp at time zone timezone)::date from private.owner where id=actor),
+    'categories',(select coalesce(jsonb_agg(to_jsonb(c)-'owner_id' order by title),'[]') from private.categories c where owner_id=actor),
+    'mappings',(select coalesce(jsonb_agg(to_jsonb(m)-'owner_id'),'[]') from private.list_categories m where owner_id=actor),
+    'templates',(select coalesce(jsonb_agg(to_jsonb(t)-'owner_id' order by title),'[]') from private.templates t where owner_id=actor),
+    'days',(select coalesce(jsonb_agg(to_jsonb(d)-'owner_id'),'[]') from private.template_days d where owner_id=actor),
+    'plan',(select to_jsonb(p)-'owner_id' || jsonb_build_object('assignments',(
+      select coalesce(jsonb_agg(to_jsonb(a)-'owner_id' || jsonb_build_object('task',public.task_details(jsonb_build_object('id',a.task_id))) order by position),'[]')
+      from private.assignments a where a.owner_id=actor and a.plan_id=p.id)) from private.plans p where owner_id=actor and local_date=day)
+  )
+$$;
+
+create function public.planner(input jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare
+  actor uuid := auth.uid(); action text := input->>'action'; today date; plan_date date;
+  request uuid := (input->>'request_id')::uuid; receipt private.task_requests%rowtype;
+  selected uuid; new_snapshot jsonb; plan private.plans%rowtype; assignment private.assignments%rowtype;
+  task private.items%rowtype; block uuid; target uuid; sibling uuid; ordered uuid[];
+  saved jsonb; day_key text;
+begin
+  if not exists(select from private.owner where id=actor) then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
+  select (current_timestamp at time zone timezone)::date into today from private.owner where id=actor;
+  plan_date := coalesce((input->>'date')::date,today);
+  if action in ('override','edit_day') and plan_date<today then raise exception 'Past Daily Plans are read only'; end if;
+  insert into private.planner_settings(owner_id) values(actor) on conflict do nothing;
+  if action not in ('read','ensure') then
+    if request is null then raise exception 'Request required'; end if;
+    select * into receipt from private.task_requests where owner_id=actor and id=request;
+    if found then
+      if receipt.input<>input then raise exception 'Request already used'; end if;
+      return receipt.result;
+    end if;
+    if (input->>'revision')::bigint is distinct from (select revision from private.planner_settings where owner_id=actor) then
+      raise exception 'Conflict: reload planner' using errcode='40001';
+    end if;
+  end if;
+  if action='category' then
+    insert into private.categories values(actor,(input->>'id')::uuid,btrim(input->>'title'))
+      on conflict(owner_id,id) do update set title=excluded.title;
+  elsif action='map' then
+    if not exists(select from private.items where owner_id=actor and id=(input->>'list_id')::uuid and kind='regular') then raise exception 'List unavailable'; end if;
+    delete from private.list_categories where owner_id=actor and list_id=(input->>'list_id')::uuid;
+    if input->>'category' is not null then
+      insert into private.list_categories values(actor,(input->>'list_id')::uuid,(input->>'category')::uuid);
+    end if;
+  elsif action='template' then
+    perform private.validate_blocks(actor,input->'blocks',false);
+    insert into private.templates values(actor,(input->>'id')::uuid,btrim(input->>'title'),input->'blocks')
+      on conflict(owner_id,id) do update set title=excluded.title,blocks=excluded.blocks;
+  elsif action='delete_template' then
+    delete from private.templates where owner_id=actor and id=(input->>'id')::uuid;
+    if not found then raise exception 'Template unavailable'; end if;
+  elsif action in ('weekday','override') then
+    selected := (input->>'template_id')::uuid;
+    if selected is not null and not exists(select from private.templates where owner_id=actor and id=selected) then raise exception 'Template unavailable'; end if;
+    if action='weekday' then
+      if (input->>'weekday')::integer is null or (input->>'weekday')::integer not between 0 and 6 then raise exception 'Invalid weekday'; end if;
+      day_key := 'weekday:' || (input->>'weekday')::integer;
+    else day_key := plan_date::text; end if;
+    if coalesce((input->>'clear')::boolean,false) then
+      delete from private.template_days where owner_id=actor and private.template_days.day=day_key;
+    else
+      insert into private.template_days values(actor,day_key,selected) on conflict on constraint template_days_pkey do update set template_id=excluded.template_id;
+    end if;
+  elsif action not in ('read','ensure','edit_day','add','move','remove') then raise exception 'Unknown planner action';
+  end if;
+
+  if action='ensure' and plan_date=today then
+    select template_id into selected from private.template_days where owner_id=actor and private.template_days.day=plan_date::text;
+    if not found then
+      select template_id into selected from private.template_days where owner_id=actor and private.template_days.day='weekday:' || extract(dow from plan_date)::integer;
+    end if;
+    insert into private.plans(owner_id,local_date,template_id,snapshot) values(actor,plan_date,selected,private.plan_snapshot(actor,selected)) on conflict do nothing;
+  end if;
+  select * into plan from private.plans where owner_id=actor and local_date=plan_date;
+  if action='override' and plan.id is not null then
+    if coalesce((input->>'clear')::boolean,false) then
+      select template_id into selected from private.template_days where owner_id=actor and private.template_days.day='weekday:' || extract(dow from plan_date)::integer;
+    end if;
+    new_snapshot := private.plan_snapshot(actor,selected);
+  elsif action='edit_day' then
+    if plan.id is null or plan_date<>today then raise exception 'Open today to edit its Blocks'; end if;
+    perform private.validate_blocks(actor,input->'blocks',(plan.snapshot->>'blank')::boolean);
+    new_snapshot := plan.snapshot || jsonb_build_object('blocks',input->'blocks');
+    selected := plan.template_id;
+  end if;
+  if new_snapshot is not null then
+    update private.plans set template_id=selected,snapshot=new_snapshot where owner_id=actor and id=plan.id;
+    -- Keep compatible manual placement, otherwise select the first compatible Block.
+    -- Completed assignments retain their historical placement even if its Block is gone.
+    for assignment in select a.* from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id
+      where a.owner_id=actor and a.plan_id=plan.id and i.completion_id is null and a.disposition='active' loop
+      if not private.block_accepts(actor,new_snapshot,assignment.block_id,assignment.source_list) then
+        select (b->>'id')::uuid into block from jsonb_array_elements(new_snapshot->'blocks') b
+          where private.block_accepts(actor,new_snapshot,(b->>'id')::uuid,assignment.source_list) limit 1;
+        update private.assignments set block_id=block,disposition=case when block is null then 'postponed' else 'active' end
+          where owner_id=actor and id=assignment.id;
+      end if;
+    end loop;
+    plan.snapshot := new_snapshot;
+  end if;
+  if action in ('add','move','remove') then
+    if plan.id is null or plan_date<>today then raise exception 'Open today to edit assignments'; end if;
+    select * into task from private.items where owner_id=actor and id=(input->>'task_id')::uuid and kind='ordinary' and completion_id is null;
+    if not found then raise exception 'Task unavailable'; end if;
+    if action='remove' then
+      update private.assignments set disposition='postponed',block_id=null where owner_id=actor and plan_id=plan.id and task_id=task.id;
+      if not found then raise exception 'Assignment unavailable'; end if;
+    else
+      block := (input->>'block_id')::uuid;
+      if not private.block_accepts(actor,plan.snapshot,block,task.parent_id) then raise exception 'Incompatible Block'; end if;
+      if action='add' then
+        insert into private.assignments(owner_id,plan_id,task_id,source_list,block_id) values(actor,plan.id,task.id,task.parent_id,block);
+      else
+        update private.assignments set block_id=block,disposition='active' where owner_id=actor and plan_id=plan.id and task_id=task.id;
+        if not found then raise exception 'Assignment unavailable'; end if;
+      end if;
+      target := (input->>'before')::uuid;
+      select coalesce(array_agg(task_id order by position),'{}') into ordered from private.assignments
+        where owner_id=actor and plan_id=plan.id and block_id=block and disposition='active' and task_id<>task.id;
+      if target is null then ordered := array_append(ordered,task.id);
+      elsif not target=any(ordered) then raise exception 'Invalid position';
+      else ordered := ordered[1:array_position(ordered,target)-1] || array[task.id] || ordered[array_position(ordered,target):]; end if;
+      foreach sibling in array ordered loop
+        update private.assignments set position=DEFAULT where owner_id=actor and plan_id=plan.id and task_id=sibling;
+      end loop;
+    end if;
+  end if;
+  if action not in ('read','ensure') then update private.planner_settings set revision=revision+1 where owner_id=actor; end if;
+  saved := private.planner_state(actor,plan_date);
+  if action not in ('read','ensure') then insert into private.task_requests values(actor,request,input,saved); end if;
+  return saved;
+end $$;
+revoke all on function public.planner(jsonb) from public,anon;
+revoke all on function private.validate_blocks(uuid,jsonb,boolean),private.block_accepts(uuid,jsonb,uuid,uuid),private.plan_snapshot(uuid,uuid),private.planner_state(uuid,date) from public,anon,authenticated;
+grant execute on function public.planner(jsonb) to authenticated;
+
+

@@ -7,4 +7,6 @@
 
 | [03: Board organization and queue management](issues/03-board-organization.md) | resolved | API, desktop pointer/keyboard and mobile touch workflows pass; live Supabase checks require configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 03.
+| [04: Day Templates and manual Daily Tasks](issues/04-templates-manual-plans.md) | resolved | Template/manual planner API and desktop/touch workflows pass, including snapshots and save retry; live Supabase checks require configuration. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 04.

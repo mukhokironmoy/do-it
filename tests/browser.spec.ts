@@ -33,7 +33,12 @@ for (const width of [390, 1280])
               const args =
                 name === "capture"
                   ? req.postDataJSON()
-                  : ["change_task", "task_details", "organize"].includes(name!)
+                  : [
+                        "change_task",
+                        "task_details",
+                        "organize",
+                        "planner",
+                      ].includes(name!)
                     ? req.postDataJSON().input
                     : undefined;
               let json;
@@ -41,7 +46,12 @@ for (const width of [390, 1280])
                 json = await db.rpc(
                   req.headers().authorization === "Bearer test" ? owner : null,
                   args,
-                  ["change_task", "task_details", "organize"].includes(name!)
+                  [
+                    "change_task",
+                    "task_details",
+                    "organize",
+                    "planner",
+                  ].includes(name!)
                     ? name
                     : undefined,
                 );

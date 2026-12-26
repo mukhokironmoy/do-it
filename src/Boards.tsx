@@ -4,6 +4,8 @@ import { useSearchParams } from "react-router";
 import { rpc, type Item, type TaskDetails } from "./api";
 import { TaskCard, UndoCompletion } from "./Task";
 import { Organization } from "./Organization";
+import { ListMapping, PlannerError, usePlanner } from "./PlannerSettings";
+import { acceptsList } from "./planner";
 
 function subscribe(refresh: () => void) {
   window.addEventListener("draft-change", refresh);
@@ -89,6 +91,7 @@ function Capture({
   );
 }
 export function Boards({ items, user }: { items: Item[]; user: string }) {
+  const planner = usePlanner(undefined, true);
   const [completed, setCompleted] = useState<TaskDetails | null>(null);
   const client = useQueryClient();
   const completion = useMutation({
@@ -100,6 +103,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
     }) => rpc<TaskDetails>("change_task", { input }),
     onSuccess: (saved) => {
       setCompleted(saved);
+      void client.invalidateQueries({ queryKey: ["planner"] });
       void client.invalidateQueries({ queryKey: ["workspace"] });
     },
   });
@@ -137,6 +141,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
       <h1 id="boards-heading" tabIndex={-1}>
         Boards
       </h1>
+      <PlannerError planner={planner} />
       {movement.isError && (
         <p role="alert">
           Move unconfirmed. {movement.error.message}{" "}
@@ -226,6 +231,13 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                   {list.title}
                 </h2>
                 <Organization item={list} items={items} />
+                {planner.query.data && (
+                  <ListMapping
+                    list={list}
+                    state={planner.query.data}
+                    change={planner.change}
+                  />
+                )}
                 <div
                   data-drop-list={list.id}
                   className="min-h-11 rounded border border-dashed border-stone-300 p-2"
@@ -296,6 +308,44 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                           pending={completion.isPending || completion.isError}
                         />
                         <Organization item={task} items={items} />
+                        {planner.query.data?.plan && (
+                          <label>
+                            Add {task.title} to today
+                            <select
+                              value=""
+                              disabled={
+                                planner.mutation.isPending ||
+                                planner.query.data.plan.assignments.some(
+                                  (a) => a.task_id === task.id,
+                                )
+                              }
+                              onChange={(e) => {
+                                if (e.target.value)
+                                  planner.change({
+                                    action: "add",
+                                    task_id: task.id,
+                                    block_id: e.target.value,
+                                  });
+                              }}
+                            >
+                              <option value="">Select Block</option>
+                              {planner.query.data.plan.snapshot.blocks
+                                .filter((b) =>
+                                  acceptsList(
+                                    planner.query.data!,
+                                    b,
+                                    task.parent_id,
+                                    planner.query.data!.plan!.snapshot.blank,
+                                  ),
+                                )
+                                .map((b) => (
+                                  <option key={b.id} value={b.id}>
+                                    {b.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                        )}
                       </li>
                     ))}
                 </ul>

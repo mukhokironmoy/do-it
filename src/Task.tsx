@@ -164,6 +164,7 @@ function Editor({
       setDraft(result);
       setSaved(true);
       void client.invalidateQueries({ queryKey: ["workspace"] });
+      void client.invalidateQueries({ queryKey: ["planner"] });
     },
   });
   function edit(changes: Partial<TaskDetails>) {
@@ -467,6 +468,7 @@ export function UndoCompletion({
     onSuccess: () => {
       done();
       void client.invalidateQueries({ queryKey: ["workspace"] });
+      void client.invalidateQueries({ queryKey: ["planner"] });
     },
   });
   return (

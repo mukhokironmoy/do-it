@@ -24,7 +24,7 @@ grant usage on schema auth to authenticated;`);
         ]);
         const result = name
           ? await tx.query(
-              `select ${["task_details", "change_task", "organize"].includes(name) ? name : "change_task"}($1) as data`,
+              `select ${["task_details", "change_task", "organize", "planner"].includes(name) ? name : "change_task"}($1) as data`,
               [args],
             )
           : args

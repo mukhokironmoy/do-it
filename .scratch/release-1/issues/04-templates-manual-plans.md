@@ -4,11 +4,19 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Create, rename, edit and delete templates. Configure ordered Blocks with category, name, N and optional contextual times. Map each List to zero or one category from either editor.
-- [ ] Include newly mapped Lists by default unless excluded. Configure selection and order independently of Board layout. Unmapping preserves backlog and past records.
-- [ ] Resolve date override before weekday default, falling back to blank in the owner timezone. A one-day edit leaves the reusable template unchanged. Deletion clears future references and preserves saved snapshots.
-- [ ] Add existing Tasks from Boards or the planner to compatible Blocks. Blank days allow custom Blocks and exceptional placement. Prevent duplicate assignments across Blocks.
-- [ ] Persist one dated plan on concurrent opens. Capture assignment origin separately from display position. Completing or undoing in either view updates the other after synchronization.
-- [ ] API tests cover precedence, ownership and snapshot persistence. Browser tests cover reload, blank days, template selection and shared card controls at both viewport sizes.
+- [x] Create, rename, edit and delete templates. Configure ordered Blocks with category, name, N and optional contextual times. Map each List to zero or one category from either editor.
+- [x] Include newly mapped Lists by default unless excluded. Configure selection and order independently of Board layout. Unmapping preserves backlog and past records.
+- [x] Resolve date override before weekday default, falling back to blank in the owner timezone. A one-day edit leaves the reusable template unchanged. Deletion clears future references and preserves saved snapshots.
+- [x] Add existing Tasks from Boards or the planner to compatible Blocks. Blank days allow custom Blocks and exceptional placement. Prevent duplicate assignments across Blocks.
+- [x] Persist one dated plan on concurrent opens. Capture assignment origin separately from display position. Completing or undoing in either view updates the other after synchronization.
+- [x] API tests cover precedence, ownership and snapshot persistence. Browser tests cover reload, blank days, template selection and shared card controls at both viewport sizes.
+
+## Comments
+
+Implemented the authenticated planner API, owner-scoped storage and snapshot persistence, category mapping, reusable template and single-day editors, weekday/date selection, manual additions from both views, ordering/movement controls, shared card details and completion/Undo. Template replacement retains compatible pending work and postpones incompatible work. Completion records identify allocated work separately from direct Board completions.
+
+Verification: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm test` passed (11 passed, 2 live-only checks skipped). The suite applies every migration to clean isolated PostgreSQL databases. New API cases cover precedence, blank fallback, nested reference validation, snapshots/deletion, exclusions/unmapping, stale revisions, concurrent opens, duplicate prevention, origin/order and completion/Undo. Browser cases run at 390px touch and 1280px desktop and verify reload, template selection, one-day edits, manual Board additions and recovery after a committed day-save response is lost.
+
+Limitations: transport/Auth are emulated in the default browser tests. Independent-session lock contention and actual Supabase Auth/PostgREST require live configuration; PGlite serializes test transactions. Automatic allocation, recurring work, refresh, scheduling and rollover belong to later tickets. Stopped after ticket 04.
