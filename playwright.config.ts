@@ -2,6 +2,6 @@ import { defineConfig } from "@playwright/test";
 const baseURL = "http://127.0.0.1:5175";
 export default defineConfig({
   testDir: "tests",
-  use: { baseURL, channel: process.env.BROWSER_CHANNEL || "msedge" },
+  use: { baseURL, channel: process.env.BROWSER_CHANNEL || "chromium" },
   globalSetup: "./tests/setup.ts",
 });

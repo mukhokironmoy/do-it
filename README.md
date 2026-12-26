@@ -27,7 +27,7 @@ Never put a secret, service role key or database password in Vite configuration.
 
 ## Verification
 
-Run `npm run typecheck`, `npm run lint`, `npm run build` and `npm test`. Playwright uses Edge by default. For Chromium run `npx playwright install chromium` and set BROWSER_CHANNEL to chromium.
+Run `npx playwright install chromium` once after installing or upgrading Playwright. Run `npm run typecheck`, `npm run lint`, `npm run build` and `npm test`. Playwright uses its bundled Chromium by default. Set BROWSER_CHANNEL to msedge only for Edge-specific testing.
 
 The default suite needs no credentials. It applies migrations to isolated PGlite PostgreSQL databases and exercises the SQL RPCs as anonymous, owner and foreign roles. Browser tests emulate Auth and the HTTP transport, forwarding RPCs to PostgreSQL and dropping one committed response.
 
