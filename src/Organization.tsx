@@ -39,7 +39,7 @@ function Editor({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(item.title);
-  const [revision] = useState(item.revision);
+  const [revision, setRevision] = useState(item.revision);
   const [board, setBoard] = useState(
     items.find((i) => i.id === item.parent_id)?.parent_id ?? "",
   );
@@ -50,11 +50,30 @@ function Editor({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  function dismiss() {
+    dialog.current?.close();
+    close();
+  }
   const mutation = useMutation({
     mutationFn: (input: Record<string, unknown>) => rpc("organize", { input }),
-    onSuccess: async () => {
+    onSuccess: async (_, input) => {
+      dialog.current?.close();
       await client.invalidateQueries({ queryKey: ["workspace"] });
-      close();
+      dismiss();
+      if (item.kind === "ordinary" && input.parent !== item.parent_id) {
+        const destination = document.getElementById(String(input.parent));
+        (destination ?? document.getElementById("boards-heading"))?.focus();
+      }
+    },
+  });
+  const recovery = useMutation({
+    mutationFn: () => rpc<Item[]>("workspace"),
+    onSuccess: (saved) => {
+      const current = saved.find((i) => i.id === item.id);
+      if (!current) return;
+      setRevision(current.revision);
+      client.setQueryData(["workspace"], saved);
+      mutation.reset();
     },
   });
   const destination = item.kind === "ordinary" ? parent : item.parent_id;
@@ -68,7 +87,7 @@ function Editor({
       aria-label={"Organize " + item.title}
       onCancel={(e) => {
         e.preventDefault();
-        if (!mutation.isPending) close();
+        if (!mutation.isPending) dismiss();
       }}
       className="m-auto max-h-[90vh] w-[min(30rem,95vw)] overflow-y-auto rounded-xl p-5"
     >
@@ -90,7 +109,9 @@ function Editor({
       >
         <h2>Organize {item.title}</h2>
         <fieldset
-          disabled={mutation.isPending || mutation.isError}
+          disabled={
+            mutation.isPending || mutation.isError || recovery.isPending
+          }
           className="grid gap-3"
         >
           {item.kind !== "ordinary" && (
@@ -190,22 +211,30 @@ function Editor({
             Save unconfirmed. {mutation.error.message}{" "}
             <button
               type="button"
+              disabled={recovery.isPending || mutation.isPending}
               onClick={() => mutation.mutate(mutation.variables!)}
             >
               Retry organization
             </button>{" "}
             <button
               type="button"
-              onClick={() => {
-                void client.invalidateQueries({ queryKey: ["workspace"] });
-                close();
-              }}
+              disabled={recovery.isPending || mutation.isPending}
+              onClick={() => recovery.mutate()}
             >
-              Reload workspace
+              Load current revision and keep input
             </button>
           </p>
         )}
-        <button type="button" disabled={mutation.isPending} onClick={close}>
+        {recovery.isError && (
+          <p role="alert">
+            Could not reload workspace. {recovery.error.message}
+          </p>
+        )}
+        <button
+          type="button"
+          disabled={mutation.isPending || recovery.isPending}
+          onClick={dismiss}
+        >
           Cancel
         </button>
       </form>

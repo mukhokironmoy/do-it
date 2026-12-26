@@ -23,3 +23,7 @@ Organization dialogs provide Board-then-List selection, position controls, cance
 - Full Playwright suite: 6 passed, 2 live Supabase tests skipped because no disposable live configuration is available. All migrations were applied to fresh PostgreSQL-compatible PGlite databases.
 - API checks: stable identities, independent order, atomic rejection of invalid destination/anchor, stale revision rejection, owner access, replay, append and retained metadata.
 - Browser checks at 390px with touch and 1280px: Board rename/reorder, List rename/reorder, Task reorder, cross-board move, cancellation then reload, persistence, List focus navigation, no horizontal document overflow, desktop pointer drag and retained completion workflow. Physical-device and live Supabase verification remain environment limitations.
+
+## Review
+
+Reviewed all session changes against base `52f0502` using independent Standards and Spec reviews. Standards: no findings. Spec: fixed Cancel focus restoration, retained organization input during stale-revision recovery, and focus after moving a Task out of its source List. Follow-up Spec review reports no remaining findings. Added regression assertions for Cancel focus, cross-board move focus, concurrent rename recovery and checked checklist preservation. Full suite passed again (6 passed, 2 live-only skips); final focus adjustment passed both browser layouts, typecheck, lint and production build.

@@ -39,7 +39,9 @@ test("atomic organization, independent queues and safe retries", async () => {
         title: "Read",
         description: "Notes",
         priority: 7,
-        checklist: [],
+        checklist: [
+          { id: crypto.randomUUID(), title: "Checked step", checked: true },
+        ],
         labels: [{ name: "Focus", color: "#123456" }],
       },
       "change_task",
@@ -88,6 +90,7 @@ test("atomic organization, independent queues and safe retries", async () => {
       id: t,
       description: "Notes",
       priority: 7,
+      checklist: [{ title: "Checked step", checked: true }],
       labels: [{ name: "Focus" }],
     });
     const last = await add("ordinary", "New", n);

@@ -134,7 +134,9 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
   const select = (board: string) => setParams({ board });
   return (
     <>
-      <h1>Boards</h1>
+      <h1 id="boards-heading" tabIndex={-1}>
+        Boards
+      </h1>
       {movement.isError && (
         <p role="alert">
           Move unconfirmed. {movement.error.message}{" "}

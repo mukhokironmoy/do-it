@@ -153,6 +153,33 @@ for (const width of [390, 1280])
           await organization
             .getByLabel("Name", { exact: true })
             .fill("Research");
+          if (db) {
+            const item = ((await db.rpc(owner)) as Item[]).find(
+              (i) => i.title === "Reading",
+            )!;
+            await db.rpc(
+              owner,
+              {
+                id: item.id,
+                revision: item.revision,
+                request_id: crypto.randomUUID(),
+                title: "Reading on another device",
+              },
+              "organize",
+            );
+            await click("Save organization");
+            await expect(organization.getByRole("alert")).toContainText(
+              "Conflict",
+            );
+            await expect(
+              organization.getByLabel("Name", { exact: true }),
+            ).toHaveValue("Research");
+            await click("Load current revision and keep input");
+            organization = page.getByRole("dialog");
+            await expect(
+              organization.getByLabel("Name", { exact: true }),
+            ).toHaveValue("Research");
+          }
           await click("Save organization");
           await expect(organization).toHaveCount(0);
           organization = await organize("Writing");
@@ -175,6 +202,9 @@ for (const width of [390, 1280])
             .getByLabel("Destination List")
             .selectOption({ label: "Home queue" });
           await click("Cancel");
+          await expect(
+            page.getByRole("button", { name: "Organize Draft", exact: true }),
+          ).toBeFocused();
           await page.reload();
           await expect(
             page.getByRole("button", { name: "Draft", exact: true }),
@@ -188,6 +218,9 @@ for (const width of [390, 1280])
             .selectOption({ label: "Home queue" });
           await click("Save organization");
           await expect(organization).toHaveCount(0);
+          await expect(
+            page.getByRole("heading", { name: "Boards", exact: true }),
+          ).toBeFocused();
           await expect(
             page.getByRole("button", { name: "Draft", exact: true }),
           ).toHaveCount(0);
