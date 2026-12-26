@@ -138,7 +138,7 @@ Required properties and indicators:
 - Customizable color-coded labels; proposed default is reusable labels across boards.
 - Parent board/list and position in its queue.
 - Numerical priority weight; higher weights indicate greater importance.
-- Optional deadline date/time and optional scheduled start/end time.
+- In Release 1, only ordinary tasks support deadlines and scheduled windows. Recurring tasks retain reminder support from Release 2 (§10).
 - Optional checklist of subtasks, with progress such as 2/4.
 - Applicable daily/rotational recurrence setting.
 - Planner status (allocated today, postponed, completed where relevant).
@@ -166,7 +166,7 @@ No task duration, automatic splitting or time-based task fitting is required.
 - Provide a Move to action that selects destination board, then destination list, allowing moves across boards and lists without dragging.
 - Suggested defaults: new tasks and menu-moved tasks append to the destination queue unless manually positioned.
 - A task follows the scheduling rules of its destination list after a move. Its title, description, labels, subtasks, applicable deadline and other non-conflicting metadata are retained.
-- Regular → Daily: join the destination's vertical rotational queue by default.
+- Regular → Daily: join the destination's vertical rotational queue by default. If the task has a deadline or scheduled window, explain which dates will be removed and require confirmation before moving it. Cancellation leaves the task unchanged.
 - Daily → Regular: display a warning that daily/rotational scheduling behavior will be lost; confirm before converting.
 - Daily → Daily: preserve applicable recurrence behavior.
 - If moved during the day, reconcile its planner assignment on refresh. Retain it if compatible; otherwise reallocate or postpone.
@@ -223,7 +223,7 @@ N is a soft automatic workload target, not a hard maximum. Manual additions may 
 - Changing a day's template reorganizes pending assignments under the replacement template and preserves completed records.
 - Preserve manually added tasks in compatible blocks when possible; otherwise put them in Postponed until Tomorrow.
 - Template edits for a particular day should not silently rewrite the underlying reusable template unless the user explicitly edits it.
-- Blank/manual template: a blank canvas independent of predefined blocks, supporting manual tasks and user-created blocks without automatic ordinary allocation. Whether automatic Dailies/habit reminders still appear in this mode is a minor review decision (see section 14).
+- Blank/manual template: allow manual tasks and user-created blocks without automatic ordinary or rotational allocation. Keep mandatory routines, Schedule for Today and applicable habit reminders (§14.1).
 
 ## 6. Daily Tasks: allocation and queue behavior
 
@@ -235,6 +235,8 @@ This section is the most important custom business logic. The detailed specifica
 - Skip empty lists, and skip already allocated occurrences/tasks to prevent duplicate entries.
 - Continue the rotation across compatible blocks and dates rather than resetting to the first list every time.
 - Only completion commits rotation progress. Deferring a task changes its pending eligibility without marking it complete.
+- For the next day, start with the list of the earliest unfinished automatic regular assignment in original allocation order across compatible blocks. Continue in circular list order from there. If all were completed, resume after the last automatic selection. With no completions, retain the starting position.
+- Undoing today's completion restores that assignment to its original position for this calculation. Manual display order and the order in which tasks were completed do not affect it.
 - Store temporary allocation position separately from committed progress, so generating a full day's plan advances a temporary cursor but does not falsely record completions.
 - Preserve queue ordering, manual overrides and pending work. The scheduler must not duplicate work or lose an earlier uncompleted task.
 
@@ -264,10 +266,12 @@ Daily lists are considered every day rather than waiting their turn in the horiz
 
 ### 6.3 Postponement, missed work and manual moves
 
+- Mandatory Daily tasks offer **Skip today** in place of postponement. Mark today's occurrence skipped and incomplete, remove it from the active checklist and keep it excluded on refresh. Tomorrow gets one fresh occurrence.
+
 - Unfinished ordinary/rotational tasks remain pending and can be reallocated into the next available compatible block, including a subsequent day.
 - Explicit Postpone until Tomorrow removes the task from today's active plan, places it in a dedicated section and excludes it from today's recalculation.
 - Postponed tasks keep top-of-list precedence for tomorrow; their originating list's vertical queue is normally held by the pending head.
-- A user can manually add lower tasks, or explicitly recalculate on the same day to select a replacement while excluding tasks explicitly deferred until tomorrow. Retain those tasks' queue precedence for tomorrow.
+- The owner can manually add a lower task as a replacement without changing queue order. Postponed tasks retain their precedence for tomorrow.
 - Drag/drop to a later compatible block today is not the same action as postponing until tomorrow.
 - If no compatible future block exists, keep the task pending in its originating list; the Needs Attention section alerts the owner rather than losing it.
 - Restored ordinary tasks are inserted at the top of the original list at the same precedence as postponed tasks.
@@ -277,10 +281,11 @@ Daily lists are considered every day rather than waiting their turn in the horiz
 
 - Generate the day's plan at local midnight from the assigned template, eligible tasks, committed rotation progress and pending/postponed state.
 - If rollover did not run (app closed, infrastructure unavailable), generate or recover the correct day's plan on the next launch/synchronization without duplicating allocations.
+- For intervening dates without plans, record missed mandatory occurrences once. Preserve existing plans, completions and unfinished work. Do not reconstruct ordinary allocations or advance rotations for missing days. Generate today's plan directly.
 - Completion does NOT automatically refill a vacated slot. The daily N represents workload assigned, not an endlessly replenished queue.
-- Postponement does NOT automatically fill a vacant slot.
+- Pending, completed and postponed automatic ordinary and rotational assignments count toward their block's N for the day, including after refresh. Mandatory Daily tasks and extra manual additions do not count toward N.
 - Manual addition may exceed N.
-- Provide an explicit manual refresh/recalculation control to reconcile board changes, select eligible replacements and incorporate new allocation opportunities.
+- Explicit refresh reconciles board changes and fills unused capacity, including slots freed by deletion or loss of eligibility. Preserve compatible assignments. Repeated refreshes with unchanged inputs leave the plan unchanged.
 - Do not re-add items explicitly postponed until tomorrow during same-day recalculation; do not undo manual order, manual placement or completed progress.
 - A manual refresh is a deliberate action; do not continuously regenerate or replenish the plan on a timer. This supersedes the previously discussed one-minute automatic recalculation.
 - Synchronizing task state across devices is separate from recalculating the daily plan.
@@ -295,6 +300,7 @@ Daily lists are considered every day rather than waiting their turn in the horiz
 - Fixed-time/time-specific entries take precedence; other deadline entries use numerical priority weights, higher first. Exact ordering/tie-breaks should be deterministic.
 - Ordinary deadline tasks appear on their due date, not automatically in advance; Upcoming This Week previews future items.
 - Overdue deadline tasks remain highlighted until complete. Tasks without a deadline are pending, not overdue.
+- Show unfinished commitments from past scheduled dates under **Missed** in Schedule for Today until completed, rescheduled or deleted. Preserve the original window and keep them out of automatic blocks. If a deadline also applies, show its status on the same entry. Only a passed deadline makes a task overdue.
 - Overlapping scheduled commitments are displayed together in their time order; no collision prevention or automatic schedule optimization is required.
 - Fixed-time commitments do not resize count-based blocks.
 - Deadline/schedule entries maintain the same task card completion and subtask rules as other tasks.
@@ -570,7 +576,7 @@ These are cross-cutting product checks, not the full technical test plan.
 | A04 | Daily Stretching plus two rotation tasks. | Stretching appears once, outside the N budget; rotating tasks are selected sequentially. |
 | A05 | Mandatory daily task has no compatible block. | One automatic Dailies block contains it, with no duplicate occurrence. |
 | A06 | Complete task today. | Removed from relevant active views; record created once, rotation updated; no automatic replacement. |
-| A07 | Postpone a task until tomorrow, then refresh today. | Task remains excluded today and retains tomorrow's priority. |
+| A07 | With N = 3 and three automatic assignments, postpone one and refresh twice with more eligible work available. | Two remain active. The postponed task retains tomorrow's priority and no automatic replacement appears. Manual addition remains available. |
 | A08 | Manually add extra tasks and reorder a block, then refresh. | N may be exceeded; explicit order and placement persist. |
 | A09 | Change to exam-prep template. | Pending work reorganizes, manual work is retained where compatible or postponed, history unchanged. |
 | A10 | A deadline-only task appears today. | It appears in Schedule for Today, not as a duplicate ordinary block entry. |
@@ -586,8 +592,14 @@ These are cross-cutting product checks, not the full technical test plan.
 | A20 | Change deadline after scheduling reminders. | Relative reminders, Calendar and Schedule for Today reflect new due date. |
 | A21 | Complete simple task in Android widget. | Shared completion state and widget update; a task with incomplete subtasks opens the card instead. |
 | A22 | Snooze alarm. | Native app attempts a 10-minute snooze without completing the task, subject to granted permissions. |
+| A23 | Skip a mandatory Daily task, refresh and roll over. | Today's occurrence stays skipped and incomplete. Tomorrow has one fresh occurrence. |
+| A24 | Leave Monday's meeting incomplete without a deadline. | Tuesday shows it once under Missed, with Monday's window and no overdue flag. |
+| A25 | Move a dated ordinary task to a Daily List. | Cancel preserves the task and dates. Confirm removes incompatible dates and converts the task to rotational by default. |
+| A26 | Tuesday and Wednesday plans were never generated. Reopen twice on Thursday. | Record missing mandatory occurrences once, create no ordinary allocations for the gap and recover one Thursday plan without advancing rotation for the gap. |
 
 ## 14. Targeted review topics for grill-with-docs
+
+Review status: Items 1–6 and the Release 1 recurrence rules in item 7 are resolved in §§4–6 and 14.1–14.2. Use these decisions over the original questions below. Defer restoration tie-breaks, habits, optional panels, reminder configuration and history controls to Release 2. Choose deterministic schedule tie-breaks, UI defaults and technical interfaces during the relevant implementation phase.
 
 The product decisions above reflect the latest discussions. Earlier time-based splitting, fixed-capacity time fitting, automatic minute-by-minute recalculation and future ordinary-plan generation were superseded. Do not reopen them casually.
 
@@ -596,7 +608,7 @@ The following are narrow decisions not fully specified, or suggested defaults ra
 1. **Rotation state with partial/out-of-order completion.** Define exactly how the persistent horizontal cursor progresses when several tasks were allocated from the same or different lists but only some are completed; avoid starvation, lost pending heads and accidental progress due only to allocation.
 2. **Daily list allowance and N.** Confirm whether a Daily list's daily rotational allowance is a limit, reserved quota, or contribution target when several Daily lists compete with regular lists for N, and whether it is per day or per compatible category across blocks. Mandatory daily tasks are always outside N.
 3. **Carryover vs explicit postponement.** Specify when a normal incomplete task transfers to a later same-day block (e.g. explicit move/recalculation, or at a block's optional end). No ongoing automatic refill or timed task fitting. Explicit postponement until tomorrow remains excluded today. Clarify whether a user explicitly adding a later task bypasses or also changes the pending queue.
-4. **Manual refresh and vacancies.** Define count reconciliation, what existing assignments may be replaced, and how out-of-order completions and manual locks interact. Never silently regenerate completed slots in ordinary use; deliberate recalculation may select eligible replacements.
+4. **Manual refresh and vacancies.** Resolved in §6.4 and A07. Completion and postponement both consume the original automatic slot for the day.
 5. **Blank template/mandatory routines.** Decide whether automatic Dailies and calendar-day habit reminders still appear on a manual day, given the intent to provide a blank canvas.
 6. **Mapping and template semantics.** Finalize stable block-category IDs, whether list mapping is one category or multiple categories, template overrides of list selection/order, and behavior if mappings are removed. Product default is a single optional list category with per-template compatible-list ordering.
 7. **Recurrence and restoration.** Define recurrence occurrence identity, checklist reset on future occurrences, tie-breaking among restored/postponed heads, and how to prevent duplicate recurring completions when completed from Boards without an existing plan.
@@ -608,6 +620,29 @@ The following are narrow decisions not fully specified, or suggested defaults ra
 13. **Technical boundaries.** Decide exact schema, transaction interfaces, API contracts, auth/owner provisioning, timezone handling, daily cron fallback, secure Android session integration and backup/restore procedure. Avoid unnecessary implementation choices before their release.
 
 These topics are not an invitation to repeat the full product interview. Proceed with documented assumptions for low-impact, reversible choices and revisit only if testing or implementation exposes a problem.
+
+### 14.1 Confirmed Release 1 clarifications
+
+- **Horizontal rotation (§6.1).** Resume from the earliest unfinished automatic regular assignment (see §14.2). Manual additions and unallocated Board completions do not advance horizontal rotation. Unfinished tasks retain queue positions.
+- **Vertical rotation (§6.2).** Skip tasks already completed in the current cycle. With allowance two, completing Chest but leaving Abs unfinished makes Abs and Shoulders next. Each Daily List has a cycle boundary setting. With Abs, Chest and Back and allowance two, after completing Abs and Chest on Monday, Tuesday selects Back alone in finish-cycle mode or Back and next cycle's Abs in wrap mode. Selection alone never commits progress.
+- **Allowance (§6.2).** Place mandatory tasks outside N, then alternate eligible Daily Lists within N up to their individual daily maxima, then fill remaining slots from Regular Lists. Regular Lists may receive zero slots. Unused allowance carries across compatible blocks on the same date only.
+- **Block timing (§6.3).** Optional times never trigger reassignment. Pending tasks stay in place between explicit changes, manual recalculation and local midnight rollover.
+- **Mapping (§5.3).** A list has at most one category. Templates control inclusion and order. Include newly mapped lists in compatible templates by default unless explicitly excluded. Unmapping ends automatic eligibility and preserves tasks and history. Horizontal progress is shared across templates by category.
+- **Blank days (§5.3).** Suppress automatic ordinary and rotational selections. Keep mandatory tasks in Dailies when needed, retain Schedule for Today and show applicable habit reminders once available.
+- **Occurrences (§4.4).** Checklist progress belongs to the occurrence. Unfinished rotational work and postponed ordinary work retain progress. Each new daily occurrence or rotation cycle starts fresh. Board completion reuses or creates the applicable occurrence. Allow at most one completion per recurring task per local date.
+- **Dated work (§6.5).** Skip scheduled or deadline-bearing tasks during automatic ordinary allocation. Allow manual early selection and completion. Show a single active entry with both properties when applicable, and retain overdue deadlines until completion.
+
+### 14.2 Confirmed partial completion and Undo examples
+
+Today's automatic allocation is A1, B1, C1 in that order. The same three Regular Lists remain eligible tomorrow with N = 3.
+
+| Today's completions after any Undo | Tomorrow's allocation |
+|---|---|
+| None | A1, B1, C1 |
+| A1 | B1, C1, A2 |
+| A1, C1 | B1, C2, A2 |
+| A1, B1 | C1, A2, B2 |
+| A1, B1, C1 | A2, B2, C2 |
 
 ## 15. Explicitly deferred / out of scope
 
