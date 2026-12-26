@@ -1,58 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { database, owner } from "./database";
-import type { PlannerState } from "../src/planner";
+import { owner } from "./database";
 import { rotationFixture } from "./rotation-fixture";
 import type { RotationSnapshot } from "../supabase/functions/_shared/horizontal";
 
 test("automatic allocation continues across Blocks and survives reopening without refill", async () => {
-  const db = await database();
+  const f = await rotationFixture(["I", "P", "C", "S"], [3, 3]);
   try {
-    const call = (input: Record<string, unknown>) =>
-      db.rpc(owner, input, "planner") as Promise<PlannerState>;
-    const change = async (input: Record<string, unknown>) =>
-      call({
-        ...input,
-        revision: (await call({ action: "read" })).revision,
-        request_id: crypto.randomUUID(),
-      });
-    const capture = async (
-      kind: string,
-      title: string,
-      parent: string | null = null,
-    ) => {
-      const id = crypto.randomUUID();
-      await db.rpc(owner, { request_id: id, item_kind: kind, title, parent });
-      return id;
-    };
-    const board = await capture("board", "Work");
-    const lists: string[] = [];
-    const category = crypto.randomUUID();
-    await change({ action: "category", id: category, title: "Work" });
-    for (const prefix of ["I", "P", "C", "S"]) {
-      const list = await capture("regular", prefix, board);
-      lists.push(list);
-      await change({ action: "map", list_id: list, category });
-      for (const number of [1, 2, 3])
-        await capture("ordinary", prefix + number, list);
-    }
-    const template = crypto.randomUUID();
-    await change({
-      action: "template",
-      id: template,
-      title: "Day",
-      blocks: ["Morning", "Evening"].map((name) => ({
-        id: crypto.randomUUID(),
-        name,
-        category,
-        n: 3,
-        list_order: lists,
-        excluded: [],
-        start: "",
-        end: "",
-      })),
-    });
-    await change({ action: "override", template_id: template });
-    const state = await call({ action: "ensure" });
+    const state = await f.call({ action: "ensure" });
     expect(state.plan!.assignments.map((a) => a.task.title)).toEqual([
       "I1",
       "P1",
@@ -62,17 +16,8 @@ test("automatic allocation continues across Blocks and survives reopening withou
       "P2",
     ]);
     const first = state.plan!.assignments[0];
-    await db.rpc(
-      owner,
-      {
-        action: "complete",
-        id: first.task_id,
-        revision: first.task.revision,
-        request_id: crypto.randomUUID(),
-      },
-      "change_task",
-    );
-    const reopened = await call({ action: "ensure" });
+    await f.complete(first.task_id);
+    const reopened = await f.call({ action: "ensure" });
     expect(reopened.plan!.assignments.map((a) => a.id)).toEqual(
       state.plan!.assignments.map((a) => a.id),
     );
@@ -80,7 +25,7 @@ test("automatic allocation continues across Blocks and survives reopening withou
       reopened.plan!.assignments.filter((a) => !a.task.completion),
     ).toHaveLength(5);
   } finally {
-    await db.close();
+    await f.db.close();
   }
 });
 
@@ -155,14 +100,14 @@ test("all six completions resume C2 S2 across templates sharing a category", asy
 });
 
 test("manual extras, direct completions and display moves preserve the automatic starting position", async () => {
-  const f = await rotationFixture();
+  const f = await rotationFixture(["A", "B", "C"], [2, 1]);
   try {
     const today = await f.call({ action: "ensure" });
     const a = today.plan!.assignments[0];
     await f.change({
       action: "move",
       task_id: a.task_id,
-      block_id: f.blocks[0].id,
+      block_id: f.blocks[1].id,
     });
     const extra = await f.capture("ordinary", "Extra", f.lists[2]);
     await f.change({ action: "add", task_id: extra, block_id: f.blocks[0].id });
@@ -176,6 +121,7 @@ test("manual extras, direct completions and display moves preserve the automatic
       origin: "automatic",
       original_sequence: 0,
       charged_block: f.blocks[0].id,
+      block_id: f.blocks[1].id,
     });
     expect(
       saved.plan!.assignments.some((item) => item.task_id === direct),
