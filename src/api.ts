@@ -15,6 +15,11 @@ type Item = {
   id: string;
   parent_id: string | null;
   title: string;
+  description?: string;
+  priority?: number;
+  revision: number;
+  checklist?: Check[];
+  labels?: Label[];
 };
 export type { Item };
 export async function rpc<T>(
@@ -25,3 +30,14 @@ export async function rpc<T>(
   if (error) throw error;
   return data as T;
 }
+export type Label = { name: string; color: string };
+export type Check = { id: string; title: string; checked: boolean };
+export type TaskDetails = Item & {
+  description: string;
+  priority: number;
+  checklist: Check[];
+  revision: number;
+  labels: Label[];
+  available_labels: Label[];
+  completion: null | { id: string; title: string };
+};

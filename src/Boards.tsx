@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import { rpc, type Item } from "./api";
+import { rpc, type Item, type TaskDetails } from "./api";
+import { TaskCard, UndoCompletion } from "./Task";
 
 function subscribe(refresh: () => void) {
   window.addEventListener("draft-change", refresh);
@@ -87,6 +88,7 @@ function Capture({
   );
 }
 export function Boards({ items, user }: { items: Item[]; user: string }) {
+  const [completed, setCompleted] = useState<TaskDetails | null>(null);
   const [params, setParams] = useSearchParams();
   const boards = items.filter((i) => i.kind === "board");
   const current = boards.find((i) => i.id === params.get("board")) ?? boards[0];
@@ -95,6 +97,13 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
   return (
     <>
       <h1>Boards</h1>
+      {completed && (
+        <UndoCompletion
+          key={completed.completion!.id}
+          task={completed}
+          done={() => setCompleted(null)}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-4 mb-6">
         <div className="flex gap-2 overflow-x-auto p-1">
           {boards.map((b) => (
@@ -141,7 +150,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                     .filter((i) => i.parent_id === list.id)
                     .map((task) => (
                       <li key={task.id} className="rounded-xl bg-stone-100 p-4">
-                        {task.title}
+                        <TaskCard task={task} completed={setCompleted} />
                       </li>
                     ))}
                 </ul>

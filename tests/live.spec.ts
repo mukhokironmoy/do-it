@@ -42,3 +42,91 @@ test("Supabase closes registration and restricts the workspace to its owner", as
     await client.auth.signOut({ scope: "local" });
   }
 });
+
+test("independent Supabase sessions serialize completion and exact Undo", async () => {
+  test.skip(!process.env.LIVE, "Requires disposable Supabase project");
+  const env = loadEnv("development", process.cwd());
+  const clients = [0, 1].map(() =>
+    createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    }),
+  );
+  try {
+    for (const client of clients)
+      expect(
+        (
+          await client.auth.signInWithPassword({
+            email: process.env.TEST_EMAIL!,
+            password: process.env.TEST_PASSWORD!,
+          })
+        ).error,
+      ).toBeNull();
+    const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (let i = 0; i < 3; i++)
+      expect(
+        (
+          await clients[0].rpc("capture", {
+            request_id: ids[i],
+            item_kind: ["board", "regular", "ordinary"][i],
+            parent: ids[i - 1] ?? null,
+            title: ["Completion API", "Inbox", "Race"][i],
+          })
+        ).error,
+      ).toBeNull();
+    const details = await clients[0].rpc("task_details", {
+      input: { id: ids[2] },
+    });
+    expect(details.error).toBeNull();
+    const input = {
+      id: ids[2],
+      request_id: crypto.randomUUID(),
+      revision: details.data.revision,
+      action: "complete",
+    };
+    const race = await Promise.all(
+      clients.map((client, i) =>
+        client.rpc("change_task", {
+          input: {
+            ...input,
+            request_id: i === 0 ? input.request_id : crypto.randomUUID(),
+          },
+        }),
+      ),
+    );
+    expect(race.filter((r) => !r.error)).toHaveLength(1);
+    expect(race.filter((r) => r.error)).toHaveLength(1);
+    const completed = await clients[0].rpc("task_details", {
+      input: { id: ids[2] },
+    });
+    const undo = {
+      id: ids[2],
+      request_id: crypto.randomUUID(),
+      action: "undo",
+      completion_id: completed.data.completion.id,
+    };
+    const reversals = await Promise.all(
+      clients.map((c) => c.rpc("change_task", { input: undo })),
+    );
+    expect(reversals.every((r) => !r.error)).toBe(true);
+    expect(reversals[0].data).toEqual(reversals[1].data);
+    const next = {
+      ...input,
+      revision: reversals[0].data.revision,
+      request_id: crypto.randomUUID(),
+    };
+    const retries = await Promise.all(
+      clients.map((c) => c.rpc("change_task", { input: next })),
+    );
+    expect(retries.every((r) => !r.error)).toBe(true);
+    expect(retries[0].data).toEqual(retries[1].data);
+    expect(
+      (
+        await clients[0].rpc("change_task", {
+          input: { ...undo, request_id: crypto.randomUUID() },
+        })
+      ).error,
+    ).toBeTruthy();
+  } finally {
+    for (const client of clients) await client.auth.signOut({ scope: "local" });
+  }
+});

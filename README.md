@@ -1,6 +1,6 @@
 ﻿# Do It
 
-Ticket 01 supports a private Daily Tasks landing page and ordinary task capture in Regular Lists.
+Supports a private Daily Tasks landing page, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards.
 
 ## Local setup
 
@@ -32,5 +32,9 @@ Never put a secret, service role key or database password in Vite configuration.
 Run `npx playwright install chromium` once after installing or upgrading Playwright. Run `npm run typecheck`, `npm run lint`, `npm run build` and `npm test`. Playwright uses its bundled Chromium by default. Set BROWSER_CHANNEL to msedge only for Edge-specific testing.
 
 The default suite needs no credentials. It applies migrations to isolated PGlite PostgreSQL databases and exercises the SQL RPCs as anonymous, owner and foreign roles. Browser tests emulate Auth and the HTTP transport, forwarding RPCs to PostgreSQL and dropping one committed response.
+
+Task details use `task_details({input: {id}})` and mutations use `change_task({input: {id, request_id, action, ...}})`. Keep the same request UUID and payload when retrying an unconfirmed save. Edits and completion require the last saved revision; conflicts return the current Task in the error detail. The editor retains input and offers retry, reload, or an explicit revision update before saving that input again. Undo supplies the exact `completion_id`. Completed Tasks retain their definitions and checklist progress; reversal removes the completion from effective history. Direct Board completion creates no planner assignment.
+
+The completion tests verify rollback, ownership, stale edits, competing requests and request replay through the API. PGlite serializes its connections, so independent Supabase sessions are still needed to validate actual database lock contention. The browser workflows cover desktop and touch, failed-save input retention, reusable labels, checklist blocking, completion, Undo and persistence after reload. Use the live mode below to repeat those workflows against Supabase after applying all migrations.
 
 To exercise real Auth and PostgREST, use a disposable provisioned project in .env.local and set LIVE=1, TEST_EMAIL and TEST_PASSWORD in the shell before running `npm test`. The browser workflows create persistent records. The lost-response simulation runs only in the offline suite.

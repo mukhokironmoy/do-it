@@ -14,7 +14,7 @@ grant usage on schema auth to authenticated;`);
   await db.exec(`insert into private.owner(id) values ('${owner}')`);
   return {
     close: () => db.close(),
-    rpc: (user: string | null, args?: Record<string, unknown>) =>
+    rpc: (user: string | null, args?: Record<string, unknown>, name?: string) =>
       db.transaction(async (tx) => {
         await tx.exec(
           user ? "set local role authenticated" : "set local role anon",
@@ -22,14 +22,19 @@ grant usage on schema auth to authenticated;`);
         await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [
           user ?? "",
         ]);
-        const result = args
-          ? await tx.query("select capture($1,$2,$3,$4) as data", [
-              args.request_id,
-              args.item_kind,
-              args.parent,
-              args.title,
-            ])
-          : await tx.query("select workspace() as data");
+        const result = name
+          ? await tx.query(
+              `select ${name === "task_details" ? "task_details" : "change_task"}($1) as data`,
+              [args],
+            )
+          : args
+            ? await tx.query("select capture($1,$2,$3,$4) as data", [
+                args.request_id,
+                args.item_kind,
+                args.parent,
+                args.title,
+              ])
+            : await tx.query("select workspace() as data");
         return (result.rows[0] as { data: unknown }).data;
       }),
   };

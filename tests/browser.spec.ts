@@ -3,11 +3,12 @@ import { database, owner } from "./database";
 for (const width of [390, 1280])
   test.describe(String(width), () => {
     test.use({ hasTouch: width === 390 });
-    test("private capture at " + width, async ({ page }) => {
+    test("private capture and task completion at " + width, async ({ page }) => {
       const db = process.env.LIVE ? null : await database();
       try {
         await page.setViewportSize({ width, height: 800 });
         let drop = true;
+        let dropEdit = true;
         if (db)
           await page.route("http://127.0.0.1:54321/**", async (route) => {
             const req = route.request();
@@ -23,15 +24,34 @@ for (const width of [390, 1280])
                 },
               });
             if (path.endsWith("/logout")) return route.fulfill({ status: 204 });
-            const args = path.endsWith("/capture")
-              ? req.postDataJSON()
-              : undefined;
-            const json = await db.rpc(
-              req.headers().authorization === "Bearer test" ? owner : null,
-              args,
-            );
+            const name = path.split("/").pop();
+            const args =
+              name === "capture"
+                ? req.postDataJSON()
+                : ["change_task", "task_details"].includes(name!)
+                  ? req.postDataJSON().input
+                  : undefined;
+            let json;
+            try {
+              json = await db.rpc(
+                req.headers().authorization === "Bearer test" ? owner : null,
+                args,
+                name === "change_task" || name === "task_details"
+                  ? name
+                  : undefined,
+              );
+            } catch (error) {
+              return route.fulfill({
+                status: 400,
+                json: { message: String(error) },
+              });
+            }
             if (args?.item_kind === "ordinary" && drop) {
               drop = false;
+              return route.abort();
+            }
+            if (args?.action === "edit" && dropEdit) {
+              dropEdit = false;
               return route.abort();
             }
             return route.fulfill({ json });
@@ -91,8 +111,82 @@ for (const width of [390, 1280])
         await click("Work " + suffix);
         await page.reload();
         await expect(
-          page.getByRole("region", { name: "Writing" }).getByRole("listitem"),
-        ).toHaveText(["Draft", "Edit"]);
+          page.getByRole("button", { name: "Draft", exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Edit", exact: true }),
+        ).toBeVisible();
+        await click("Draft");
+        const dialog = page.getByRole("dialog", { name: "Task details" });
+        await expect(dialog).toBeVisible();
+        await dialog
+          .getByLabel("Description", { exact: true })
+          .fill("Retain these notes");
+        await dialog.getByLabel("Priority", { exact: true }).fill("9");
+        await dialog.getByLabel("Label name", { exact: true }).fill("Focus");
+        await click("Add label");
+        await dialog
+          .getByLabel("Checklist item", { exact: true })
+          .fill("Review notes");
+        await click("Add checklist item");
+        await click("Save details");
+        if (db) {
+          await expect(dialog.getByRole("alert")).toBeVisible();
+          await expect(
+            dialog.getByLabel("Description", { exact: true }),
+          ).toHaveValue("Retain these notes");
+          await click("Retry save");
+        }
+        await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+        await click("Close");
+        await page.reload();
+        await expect(page.getByText("0/1 done", { exact: true })).toBeVisible();
+        await expect(
+          page.getByText("Priority 9", { exact: true }),
+        ).toBeVisible();
+        await expect(page.getByText("Focus", { exact: true })).toBeVisible();
+        await click("Complete Draft");
+        await expect(dialog).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Complete Task", exact: true }),
+        ).toBeDisabled();
+        await dialog
+          .getByRole("checkbox", { name: "Review notes", exact: true })
+          .check();
+        await click("Save details");
+        await expect(
+          dialog.getByRole("button", { name: "Complete Task", exact: true }),
+        ).toBeEnabled();
+        await click("Complete Task");
+        await expect(dialog).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Draft", exact: true }),
+        ).toHaveCount(0);
+        await click("Undo");
+        await expect(page.getByText("1/1 done", { exact: true })).toBeVisible();
+        await click("Complete Draft");
+        await expect(
+          page.getByRole("button", { name: "Draft", exact: true }),
+        ).toHaveCount(0);
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Draft", exact: true }),
+        ).toHaveCount(0);
+        await click("Edit");
+        await dialog
+          .getByLabel("Reusable label", { exact: true })
+          .selectOption("Focus");
+        await click("Save details");
+        await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+        await click("Close");
+        await click("Complete Edit");
+        await expect(
+          page.getByRole("button", { name: "Edit", exact: true }),
+        ).toHaveCount(0);
+        await click("Undo");
+        await expect(
+          page.getByRole("button", { name: "Edit", exact: true }),
+        ).toBeVisible();
         await click("Sign out");
         await expect(page.getByLabel("Password")).toBeVisible();
         await page.reload();
