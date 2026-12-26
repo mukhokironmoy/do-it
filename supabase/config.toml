@@ -1,0 +1,7 @@
+﻿project_id = "do-it"
+[api]
+schemas = ["public"]
+[auth]
+enable_signup = false
+[auth.email]
+enable_signup = false

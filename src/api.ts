@@ -1,0 +1,22 @@
+import { createClient } from "@supabase/supabase-js";
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+export const api =
+  url && key && key.startsWith("sb_publishable_")
+    ? createClient(url, key)
+    : null;
+type Item = {
+  kind: "board" | "regular" | "ordinary";
+  id: string;
+  parent_id: string | null;
+  title: string;
+};
+export type { Item };
+export async function rpc<T>(
+  name: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  const { data, error } = await api!.rpc(name, args);
+  if (error) throw error;
+  return data as T;
+}

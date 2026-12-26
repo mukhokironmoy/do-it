@@ -1,0 +1,52 @@
+﻿@import "tailwindcss";
+@layer base {
+  body {
+    @apply bg-stone-100 text-teal-950 antialiased;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    @apply text-4xl font-bold tracking-tight mb-7 mt-3;
+  }
+  h2 {
+    @apply text-xl font-semibold;
+  }
+  strong {
+    @apply tracking-widest text-teal-800;
+  }
+  button,
+  a {
+    @apply inline-flex min-h-11 items-center justify-center rounded-xl px-4 font-semibold cursor-pointer;
+  }
+  button,
+  a.active {
+    @apply bg-teal-800 text-white;
+  }
+  button:hover,
+  a:hover {
+    @apply bg-teal-900 text-white;
+  }
+  button:disabled {
+    @apply opacity-60 cursor-default;
+  }
+  button[aria-pressed="false"],
+  .secondary {
+    @apply bg-stone-200 text-teal-950;
+  }
+  input {
+    @apply w-full min-w-0 rounded-xl border border-stone-400 bg-white p-3;
+  }
+  :focus-visible {
+    outline: 3px solid #ca6200;
+    outline-offset: -3px;
+  }
+  [role="alert"] {
+    @apply text-red-800 my-3;
+  }
+}
+.panel {
+  @apply bg-white border border-stone-200 rounded-2xl p-5 shadow-sm;
+}
+section.panel {
+  width: min(21rem, 85vw);
+  flex: none;
+}

@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
+import { rpc, type Item } from "./api";
+
+type Draft = { title: string; id: string; failed?: boolean };
+function Capture({
+  user,
+  kind,
+  parent,
+  label,
+  select,
+}: {
+  user: string;
+  kind: Item["kind"];
+  parent?: string;
+  label: string;
+  select?: (id: string) => void;
+}) {
+  const storage = "drafts:" + user;
+  const slot = parent ?? "board";
+  const drafts = (): Record<string, Draft> =>
+    JSON.parse(sessionStorage.getItem(storage) ?? "{}");
+  const [draft, setDraft] = useState<Draft | undefined>(() => drafts()[slot]);
+  function save(value?: Draft) {
+    sessionStorage.setItem(
+      storage,
+      JSON.stringify({ ...drafts(), [slot]: value }),
+    );
+    setDraft(value);
+  }
+  const client = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (input: Draft) =>
+      rpc<string>("capture", {
+        request_id: input.id,
+        item_kind: kind,
+        parent: parent ?? null,
+        title: input.title.trim(),
+      }),
+    onSuccess: async (id) => {
+      if (drafts()[slot]?.id === id) save();
+      await client.invalidateQueries({ queryKey: ["workspace"] });
+    },
+    onError: (_, input) => {
+      if (drafts()[slot]?.id === input.id) save({ ...input, failed: true });
+    },
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (draft?.title.trim() && !mutation.isPending)
+          mutation.mutate(draft, { onSuccess: select });
+      }}
+    >
+      <div className="flex gap-2">
+        <input
+          aria-label={label}
+          placeholder={label}
+          maxLength={250}
+          required
+          readOnly={mutation.isPending}
+          value={draft?.title ?? ""}
+          onChange={(e) =>
+            save({ title: e.target.value, id: crypto.randomUUID() })
+          }
+        />
+        <button
+          disabled={!draft?.title.trim() || mutation.isPending}
+          aria-label={draft?.failed ? "Retry" : "Add " + label}
+        >
+          {mutation.isPending ? "Saving�" : draft?.failed ? "Retry" : "+"}
+        </button>
+      </div>
+      {draft?.failed && (
+        <p role="alert">Save unconfirmed. Retry to check and save once.</p>
+      )}
+    </form>
+  );
+}
+export function Boards({ items, user }: { items: Item[]; user: string }) {
+  const [params, setParams] = useSearchParams();
+  const boards = items.filter((i) => i.kind === "board");
+  const current = boards.find((i) => i.id === params.get("board")) ?? boards[0];
+  const select = (board: string) => setParams({ board });
+  return (
+    <>
+      <h1>Boards</h1>
+      <div className="flex flex-wrap items-center gap-4 mb-6">
+        <div className="flex gap-2 overflow-x-auto p-1">
+          {boards.map((b) => (
+            <button
+              className="shrink-0"
+              key={b.id}
+              aria-pressed={b === current}
+              onClick={() => select(b.id)}
+            >
+              {b.title}
+            </button>
+          ))}
+        </div>
+        <Capture user={user} kind="board" label="Board name" select={select} />
+      </div>
+      {!current ? (
+        <p>Create a board to start collecting tasks.</p>
+      ) : (
+        <>
+          <h2>{current.title}</h2>
+          <div className="flex gap-2 overflow-x-auto">
+            {items
+              .filter((i) => i.parent_id === current.id)
+              .map((list) => (
+                <button
+                  key={list.id}
+                  className="secondary shrink-0"
+                  onClick={() => document.getElementById(list.id)?.focus()}
+                >
+                  {list.title}
+                </button>
+              ))}
+          </div>
+          <div className="flex items-start gap-5 overflow-x-auto py-5">
+            {items
+              .filter((i) => i.parent_id === current.id)
+              .map((list) => (
+                <section
+                  key={list.id}
+                  aria-labelledby={list.id}
+                  className="panel"
+                >
+                  <h2 tabIndex={-1} id={list.id}>
+                    {list.title}
+                  </h2>
+                  <ul className="my-4 grid gap-2">
+                    {items
+                      .filter((i) => i.parent_id === list.id)
+                      .map((task) => (
+                        <li
+                          key={task.id}
+                          className="rounded-xl bg-stone-100 p-4"
+                        >
+                          {task.title}
+                        </li>
+                      ))}
+                  </ul>
+                  <Capture
+                    user={user}
+                    kind="ordinary"
+                    parent={list.id}
+                    label={"Task in " + list.title}
+                  />
+                </section>
+              ))}
+            <section key={current.id} className="panel">
+              <h2 className="mb-4">New Regular List</h2>
+              <Capture
+                user={user}
+                kind="regular"
+                parent={current.id}
+                label="List name"
+              />
+            </section>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
