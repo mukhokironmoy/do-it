@@ -1,5 +1,5 @@
+import { connectBrowser } from "./browser-transport";
 import { test, expect } from "@playwright/test";
-import { owner } from "./database";
 import { rotationFixture } from "./rotation-fixture";
 
 for (const width of [390, 1280]) {
@@ -12,38 +12,7 @@ for (const width of [390, 1280]) {
       const f = await rotationFixture(["A"], [2]);
       try {
         await page.setViewportSize({ width, height: 850 });
-        await page.route("http://127.0.0.1:54321/**", async (route) => {
-          const req = route.request();
-          const name = new URL(req.url()).pathname.split("/").pop()!;
-          if (name === "token")
-            return route.fulfill({
-              json: {
-                access_token: "test",
-                refresh_token: "refresh",
-                expires_in: 3600,
-                token_type: "bearer",
-                user: { id: owner },
-              },
-            });
-          if (name === "logout") return route.fulfill({ status: 204 });
-          try {
-            const json = await f.db.rpc(
-              req.headers().authorization === "Bearer test" ? owner : null,
-              name === "workspace"
-                ? undefined
-                : name === "capture"
-                  ? req.postDataJSON()
-                  : req.postDataJSON().input,
-              name === "workspace" || name === "capture" ? undefined : name,
-            );
-            await route.fulfill({ json });
-          } catch (error) {
-            await route.fulfill({
-              status: 400,
-              json: { message: String(error) },
-            });
-          }
-        });
+        await connectBrowser(page, f.db);
         const click = async (name: string) => {
           const button = page.getByRole("button", { name, exact: true });
           if (width === 390) await button.tap();
