@@ -20,4 +20,16 @@ Deletion dialogs show counts including completed descendants, history impact and
 
 Verified on freshly migrated isolated PostgreSQL databases through authenticated API calls: Task/List/Board cascades, recurring history, schedule cleanup, unrelated history preservation, stale confirmation, foreign-user/anonymous rejection, identical retry, changed-request rejection and rollback after an injected storage failure partway through deletion. Desktop (1280) and mobile touch (390) workflows cover confirmation/cancellation for all three deletion levels, exact date-loss warnings, recurrence-loss warnings and persistence after reload.
 
-`npm run typecheck`, `npm run lint`, `npm run build` and `npx playwright test --workers=2` pass. Full suite: 69 passed, two live Supabase tests skipped because provisioned credentials are unavailable. Production build reports existing dependency directive warnings only. Real independent-session lock contention still needs live Supabase configuration. Required post-commit review follows. Stopped after ticket 09.
+Initial verification: `npm run typecheck`, `npm run lint`, `npm run build` and `npx playwright test --workers=2` pass. Full suite: 69 passed, two live Supabase tests skipped because provisioned credentials are unavailable. Production build reports existing dependency directive warnings only. Real independent-session lock contention still needs live Supabase configuration. Stopped after ticket 09.
+
+## Standards
+
+Independent review found no actionable documented-standard violations or material baseline smells. Follow-up review of the cascade fix and API regressions found no remaining actionable Standards findings.
+
+## Spec
+
+Independent review found one P2: after a whole List moves to another Board, deleting its original Board could delete a Completion Record while retaining its assignment, making completed work appear pending. Extended the cascade and preview to include assignments linked to affected Completion Records. A failing-then-passing API regression covers that case. Another regression verifies that deleting a former source List preserves an unrelated moved Task's completion and exact Undo while detaching its deleted assignment. All seven data-management API tests pass; typecheck, lint and production build pass. Follow-up Spec review reports no remaining actionable findings or scope creep.
+
+Review totals: Standards 0; Spec 1 P2, fixed and re-reviewed. No remaining actionable findings on either axis.
+
+Final verification after the review fix: typecheck, lint, production build and the full suite pass. `npx playwright test --workers=2`: 71 passed, two live Supabase tests skipped for unavailable credentials. Stopped after ticket 09.

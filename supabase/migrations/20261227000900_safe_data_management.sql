@@ -24,11 +24,12 @@ begin
     select id from private.items where owner_id=actor and id=root.id
     union all select i.id from private.items i join descendants d on i.parent_id=d.id where i.owner_id=actor
   ) select array_agg(id) into ids from descendants;
-  select coalesce(array_agg(id),'{}') into assignment_ids from private.assignments
-    where owner_id=actor and (task_id=any(ids) or source_list=any(ids));
   -- Historical origin belongs to the original List/Board, even after a move.
   select coalesce(array_agg(id),'{}') into completion_ids from private.completions
     where owner_id=actor and (task_id=any(ids) or list_id=any(ids) or board_id=any(ids));
+  select coalesce(array_agg(a.id),'{}') into assignment_ids from private.assignments a
+    where a.owner_id=actor and (a.task_id=any(ids) or a.source_list=any(ids) or exists(
+      select from private.completions c where c.owner_id=actor and c.id=any(completion_ids) and c.assignment_id=a.id));
   select coalesce((select revision from private.planner_settings where owner_id=actor),0) into version;
   saved:=jsonb_build_object('id',root.id,'revision',version,'title',root.title,'recurring',root.recurrence is not null,
     'lists',(select count(*) from private.items where owner_id=actor and id=any(ids) and kind='regular'),

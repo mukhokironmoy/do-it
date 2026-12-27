@@ -257,7 +257,7 @@ test("cross-type moves preserve metadata, progress and historical origin and ref
       /Confirm loss of dates/,
     );
     expect(await read(taskId)).toEqual(task);
-    // A failure after conversion must restore both dates and ordinary behavior.
+    // A failed organization request leaves dates and ordinary behavior intact.
     await expect(
       organize(taskId, {
         parent: f.lists[1],
@@ -332,6 +332,129 @@ test("cross-type moves preserve metadata, progress and historical origin and ref
     expect(
       refreshed.plan!.assignments.find((a) => a.task_id === pending),
     ).toMatchObject({ disposition: "postponed", block_id: null });
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("deleting an original Board removes affected completed assignments after a whole List moves away", async () => {
+  const f = await rotationFixture(["A"], [1]);
+  try {
+    const plan = await f.call({ action: "ensure" });
+    const taskId = plan.plan!.assignments[0].task_id;
+    await f.complete(taskId);
+    const destination = await f.capture("board", "Destination");
+    await f.db.rpc(
+      owner,
+      {
+        id: f.lists[0],
+        parent: destination,
+        revision: 0,
+        request_id: crypto.randomUUID(),
+      },
+      "organize",
+    );
+    const preview = (await f.db.rpc(
+      owner,
+      { action: "preview", id: f.board },
+      "manage_data",
+    )) as { revision: number };
+    expect(preview).toMatchObject({
+      lists: 0,
+      tasks: 0,
+      completions: 1,
+      assignments: 1,
+    });
+    await f.db.rpc(
+      owner,
+      {
+        action: "delete",
+        id: f.board,
+        revision: preview.revision,
+        impact: preview,
+        confirmed: true,
+        request_id: crypto.randomUUID(),
+      },
+      "manage_data",
+    );
+    expect((await f.call({ action: "read" })).plan!.assignments).toEqual([]);
+    expect(
+      ((await f.db.rpc(owner)) as Item[]).some((i) => i.id === taskId),
+    ).toBe(false);
+    expect(
+      ((await f.db.rpc(owner)) as Item[]).find((i) => i.id === f.lists[0]),
+    ).toMatchObject({ parent_id: destination });
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("deleting a former source List preserves a moved Task's unrelated completion and exact Undo", async () => {
+  const f = await rotationFixture(["A", "B"], [1]);
+  try {
+    const state = await f.call({ action: "ensure" });
+    const taskId = state.plan!.assignments[0].task_id;
+    const task = (await f.db.rpc(
+      owner,
+      { id: taskId },
+      "task_details",
+    )) as TaskDetails;
+    await f.db.rpc(
+      owner,
+      {
+        id: taskId,
+        parent: f.lists[1],
+        revision: task.revision,
+        request_id: crypto.randomUUID(),
+      },
+      "organize",
+    );
+    const completionId = await f.complete(taskId);
+    const completed = (await f.db.rpc(
+      owner,
+      { id: taskId },
+      "task_details",
+    )) as TaskDetails;
+    expect(completed.completion).toMatchObject({
+      id: completionId,
+      list_id: f.lists[1],
+      assignment_id: expect.any(String),
+    });
+    const preview = (await f.db.rpc(
+      owner,
+      { action: "preview", id: f.lists[0] },
+      "manage_data",
+    )) as { revision: number };
+    expect(preview).toMatchObject({ tasks: 2, completions: 0, assignments: 1 });
+    await f.db.rpc(
+      owner,
+      {
+        action: "delete",
+        id: f.lists[0],
+        revision: preview.revision,
+        impact: preview,
+        confirmed: true,
+        request_id: crypto.randomUUID(),
+      },
+      "manage_data",
+    );
+    const after = (await f.db.rpc(
+      owner,
+      { id: taskId },
+      "task_details",
+    )) as TaskDetails;
+    expect(after.completion).toEqual({
+      ...completed.completion,
+      assignment_id: null,
+    });
+    expect((await f.call({ action: "read" })).plan!.assignments).toEqual([]);
+    await f.undo(taskId, completionId);
+    expect(await f.db.rpc(owner, { id: taskId }, "task_details")).toMatchObject(
+      { parent_id: f.lists[1], completion: null },
+    );
+    expect(
+      ((await f.db.rpc(owner)) as Item[]).some((i) => i.id === taskId),
+    ).toBe(true);
   } finally {
     await f.db.close();
   }
