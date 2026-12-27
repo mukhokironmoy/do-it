@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails } from "./api";
 import { TaskCard, UndoCompletion } from "./Task";
+import { Schedule } from "./Schedule";
 import {
   BlockEditor,
   PlannerError,
@@ -148,29 +149,24 @@ export function DailyTasks({ items }: { items: Item[] }) {
             </button>
           )}
           <TemplateSettings planner={planner} items={items} />
-          {plan ? (
-            <>
-              <h2>{plan.snapshot.title}</h2>
-              {today && (
-                <button className="my-4" onClick={() => setEditing(!editing)}>
-                  Edit this day only
-                </button>
-              )}
-              {editing && (
-                <DayEditor
-                  key={plan.id}
-                  blocks={plan.snapshot.blocks}
-                  state={state}
-                  items={items}
-                  blank={plan.snapshot.blank}
-                  save={(blocks) =>
-                    change({ action: "edit_day", blocks }, () =>
-                      setEditing(false),
-                    )
-                  }
-                  cancel={() => setEditing(false)}
-                />
-              )}
+          <div className="daily-layout">
+            <Schedule
+              entries={state.schedule}
+              date={day!}
+              today={today}
+              pending={
+                completion.isPending || completion.isError || day! < state.today
+              }
+              complete={(task) =>
+                completion.mutate({
+                  action: "complete",
+                  id: task.id,
+                  revision: task.revision,
+                  request_id: crypto.randomUUID(),
+                })
+              }
+            />
+            <div className="min-w-0">
               {completed && (
                 <UndoCompletion
                   key={completed.completion!.id}
@@ -196,197 +192,230 @@ export function DailyTasks({ items }: { items: Item[] }) {
                   </button>
                 </p>
               )}
-              {plan.snapshot.blocks.length === 0 && (
+              {plan ? (
+                <>
+                  <h2>{plan.snapshot.title}</h2>
+                  {today && (
+                    <button
+                      className="my-4"
+                      onClick={() => setEditing(!editing)}
+                    >
+                      Edit this day only
+                    </button>
+                  )}
+                  {editing && (
+                    <DayEditor
+                      key={plan.id}
+                      blocks={plan.snapshot.blocks}
+                      state={state}
+                      items={items}
+                      blank={plan.snapshot.blank}
+                      save={(blocks) =>
+                        change({ action: "edit_day", blocks }, () =>
+                          setEditing(false),
+                        )
+                      }
+                      cancel={() => setEditing(false)}
+                    />
+                  )}
+                  {plan.snapshot.blocks.length === 0 && (
+                    <p className="panel">
+                      Nothing planned for today. Add a custom Block with “Edit
+                      this day only”, or select a template.
+                    </p>
+                  )}
+                  <div className="grid gap-4 my-4">
+                    {plan.snapshot.blocks.map((block) => {
+                      const assignments = plan.assignments.filter(
+                        (a) =>
+                          a.block_id === block.id &&
+                          a.disposition === "active" &&
+                          !a.task.completion,
+                      );
+                      const available = items.filter(
+                        (i) =>
+                          i.kind === "ordinary" &&
+                          !plan.assignments.some((a) => a.task_id === i.id) &&
+                          acceptsList(
+                            state,
+                            block,
+                            i.parent_id,
+                            plan.snapshot.blank,
+                          ),
+                      );
+                      return (
+                        <section
+                          key={block.id}
+                          className="panel"
+                          aria-label={block.name}
+                        >
+                          <h2>{block.name}</h2>
+                          <p>
+                            N: {block.n} {block.start}{" "}
+                            {block.end && "– " + block.end}
+                          </p>
+                          {!assignments.length && (
+                            <p>No pending Tasks in this Block.</p>
+                          )}
+                          <ul className="grid gap-3 my-4">
+                            {assignments.map((a, index) => (
+                              <li
+                                key={a.id}
+                                className="rounded bg-stone-100 p-3"
+                              >
+                                <TaskCard
+                                  task={a.task}
+                                  pending={
+                                    !today ||
+                                    completion.isPending ||
+                                    completion.isError
+                                  }
+                                  complete={(task) =>
+                                    completion.mutate({
+                                      action: "complete",
+                                      id: task.id,
+                                      revision: task.revision,
+                                      occurrence_id: task.occurrence_id,
+                                      date: task.occurrence_date,
+                                      request_id: crypto.randomUUID(),
+                                    })
+                                  }
+                                />
+                                <p className="text-sm">
+                                  From{" "}
+                                  {items.find((i) => i.id === a.source_list)
+                                    ?.title ?? "original List"}{" "}
+                                  · {a.origin}
+                                </p>
+                                {today && (
+                                  <div className="flex flex-wrap gap-2 mt-2">
+                                    <button
+                                      className="secondary"
+                                      disabled={
+                                        index === 0 ||
+                                        planner.mutation.isPending
+                                      }
+                                      onClick={() =>
+                                        change({
+                                          action: "move",
+                                          task_id: a.task_id,
+                                          block_id: block.id,
+                                          before:
+                                            assignments[index - 1].task_id,
+                                        })
+                                      }
+                                    >
+                                      Earlier {a.task.title}
+                                    </button>
+                                    <button
+                                      className="secondary"
+                                      disabled={planner.mutation.isPending}
+                                      onClick={() =>
+                                        change({
+                                          action:
+                                            a.task.recurrence === "mandatory"
+                                              ? "skip"
+                                              : "remove",
+                                          task_id: a.task_id,
+                                        })
+                                      }
+                                    >
+                                      {a.task.recurrence === "mandatory"
+                                        ? `Skip ${a.task.title} today`
+                                        : `Postpone ${a.task.title} until Tomorrow`}
+                                    </button>
+                                    <label>
+                                      Move {a.task.title}
+                                      <select
+                                        value={block.id}
+                                        onChange={(e) =>
+                                          change({
+                                            action: "move",
+                                            task_id: a.task_id,
+                                            block_id: e.target.value,
+                                          })
+                                        }
+                                      >
+                                        {plan.snapshot.blocks
+                                          .filter((b) =>
+                                            acceptsList(
+                                              state,
+                                              b,
+                                              a.task.parent_id,
+                                              plan.snapshot.blank,
+                                            ),
+                                          )
+                                          .map((b) => (
+                                            <option key={b.id} value={b.id}>
+                                              {b.name}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </label>
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                          {today && (
+                            <label>
+                              Add existing Task to {block.name}
+                              <select
+                                value=""
+                                disabled={planner.mutation.isPending}
+                                onChange={(e) => {
+                                  if (e.target.value)
+                                    change({
+                                      action: "add",
+                                      task_id: e.target.value,
+                                      block_id: block.id,
+                                    });
+                                }}
+                              >
+                                <option value="">Select Task</option>
+                                {available.map((task) => (
+                                  <option key={task.id} value={task.id}>
+                                    {task.title} —{" "}
+                                    {
+                                      items.find((i) => i.id === task.parent_id)
+                                        ?.title
+                                    }
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        </section>
+                      );
+                    })}
+                  </div>
+                  {plan.assignments.some(
+                    (a) => a.disposition === "postponed" && !a.task.completion,
+                  ) && (
+                    <section className="panel">
+                      <h2>Postponed until Tomorrow</h2>
+                      {plan.assignments
+                        .filter(
+                          (a) =>
+                            a.disposition === "postponed" && !a.task.completion,
+                        )
+                        .map((a) => (
+                          <p key={a.id}>
+                            {a.task.title} —{" "}
+                            {items.find((i) => i.id === a.source_list)?.title}
+                          </p>
+                        ))}
+                    </section>
+                  )}
+                </>
+              ) : (
                 <p className="panel">
-                  Nothing planned for today. Add a custom Block with “Edit this
-                  day only”, or select a template.
+                  No saved Daily Plan. Future dates show template assignments;
+                  work is planned when the day arrives.
                 </p>
               )}
-              <div className="grid gap-4 my-4">
-                {plan.snapshot.blocks.map((block) => {
-                  const assignments = plan.assignments.filter(
-                    (a) =>
-                      a.block_id === block.id &&
-                      a.disposition === "active" &&
-                      !a.task.completion,
-                  );
-                  const available = items.filter(
-                    (i) =>
-                      i.kind === "ordinary" &&
-                      !plan.assignments.some((a) => a.task_id === i.id) &&
-                      acceptsList(
-                        state,
-                        block,
-                        i.parent_id,
-                        plan.snapshot.blank,
-                      ),
-                  );
-                  return (
-                    <section
-                      key={block.id}
-                      className="panel"
-                      aria-label={block.name}
-                    >
-                      <h2>{block.name}</h2>
-                      <p>
-                        N: {block.n} {block.start}{" "}
-                        {block.end && "– " + block.end}
-                      </p>
-                      {!assignments.length && (
-                        <p>No pending Tasks in this Block.</p>
-                      )}
-                      <ul className="grid gap-3 my-4">
-                        {assignments.map((a, index) => (
-                          <li key={a.id} className="rounded bg-stone-100 p-3">
-                            <TaskCard
-                              task={a.task}
-                              pending={
-                                !today ||
-                                completion.isPending ||
-                                completion.isError
-                              }
-                              complete={(task) =>
-                                completion.mutate({
-                                  action: "complete",
-                                  id: task.id,
-                                  revision: task.revision,
-                                  occurrence_id: task.occurrence_id,
-                                  date: task.occurrence_date,
-                                  request_id: crypto.randomUUID(),
-                                })
-                              }
-                            />
-                            <p className="text-sm">
-                              From{" "}
-                              {items.find((i) => i.id === a.source_list)
-                                ?.title ?? "original List"}{" "}
-                              · {a.origin}
-                            </p>
-                            {today && (
-                              <div className="flex flex-wrap gap-2 mt-2">
-                                <button
-                                  className="secondary"
-                                  disabled={
-                                    index === 0 || planner.mutation.isPending
-                                  }
-                                  onClick={() =>
-                                    change({
-                                      action: "move",
-                                      task_id: a.task_id,
-                                      block_id: block.id,
-                                      before: assignments[index - 1].task_id,
-                                    })
-                                  }
-                                >
-                                  Earlier {a.task.title}
-                                </button>
-                                <button
-                                  className="secondary"
-                                  disabled={planner.mutation.isPending}
-                                  onClick={() =>
-                                    change({
-                                      action:
-                                        a.task.recurrence === "mandatory"
-                                          ? "skip"
-                                          : "remove",
-                                      task_id: a.task_id,
-                                    })
-                                  }
-                                >
-                                  {a.task.recurrence === "mandatory"
-                                    ? `Skip ${a.task.title} today`
-                                    : `Postpone ${a.task.title} until Tomorrow`}
-                                </button>
-                                <label>
-                                  Move {a.task.title}
-                                  <select
-                                    value={block.id}
-                                    onChange={(e) =>
-                                      change({
-                                        action: "move",
-                                        task_id: a.task_id,
-                                        block_id: e.target.value,
-                                      })
-                                    }
-                                  >
-                                    {plan.snapshot.blocks
-                                      .filter((b) =>
-                                        acceptsList(
-                                          state,
-                                          b,
-                                          a.task.parent_id,
-                                          plan.snapshot.blank,
-                                        ),
-                                      )
-                                      .map((b) => (
-                                        <option key={b.id} value={b.id}>
-                                          {b.name}
-                                        </option>
-                                      ))}
-                                  </select>
-                                </label>
-                              </div>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      {today && (
-                        <label>
-                          Add existing Task to {block.name}
-                          <select
-                            value=""
-                            disabled={planner.mutation.isPending}
-                            onChange={(e) => {
-                              if (e.target.value)
-                                change({
-                                  action: "add",
-                                  task_id: e.target.value,
-                                  block_id: block.id,
-                                });
-                            }}
-                          >
-                            <option value="">Select Task</option>
-                            {available.map((task) => (
-                              <option key={task.id} value={task.id}>
-                                {task.title} —{" "}
-                                {
-                                  items.find((i) => i.id === task.parent_id)
-                                    ?.title
-                                }
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                    </section>
-                  );
-                })}
-              </div>
-              {plan.assignments.some(
-                (a) => a.disposition === "postponed" && !a.task.completion,
-              ) && (
-                <section className="panel">
-                  <h2>Postponed until Tomorrow</h2>
-                  {plan.assignments
-                    .filter(
-                      (a) =>
-                        a.disposition === "postponed" && !a.task.completion,
-                    )
-                    .map((a) => (
-                      <p key={a.id}>
-                        {a.task.title} —{" "}
-                        {items.find((i) => i.id === a.source_list)?.title}
-                      </p>
-                    ))}
-                </section>
-              )}
-            </>
-          ) : (
-            <p className="panel">
-              No saved Daily Plan. Future dates show template assignments; work
-              is planned when the day arrives.
-            </p>
-          )}
+            </div>
+          </div>
         </>
       )}
     </>

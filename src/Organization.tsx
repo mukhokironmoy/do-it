@@ -60,8 +60,10 @@ function Editor({
   const mutation = useMutation({
     mutationFn: (input: Record<string, unknown>) => rpc("organize", { input }),
     onSuccess: async (_, input) => {
-      dialog.current?.close();
-      await client.invalidateQueries({ queryKey: ["workspace"] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["workspace"] }),
+        client.invalidateQueries({ queryKey: ["planner"] }),
+      ]);
       dismiss();
       if (item.kind === "ordinary" && input.parent !== item.parent_id) {
         const destination = document.getElementById(String(input.parent));
@@ -110,11 +112,29 @@ function Editor({
             !window.confirm("Moving to Regular removes recurrence. Continue?")
           )
             return;
+          const losesDates =
+            (item.kind === "ordinary" &&
+              !!(item.deadline || item.scheduled_date) &&
+              items.find((i) => i.id === parent)?.list_type === "daily") ||
+            (item.kind === "regular" &&
+              listType === "daily" &&
+              items.some(
+                (i) =>
+                  i.parent_id === item.id && (i.deadline || i.scheduled_date),
+              ));
+          if (
+            losesDates &&
+            !window.confirm(
+              "Moving to Daily removes Deadlines and Scheduled Commitments. Continue?",
+            )
+          )
+            return;
           mutation.mutate({
             id: item.id,
             revision,
             request_id: crypto.randomUUID(),
             confirm_recurrence_loss: losesRecurrence,
+            confirm_date_loss: losesDates,
             ...(item.kind === "regular"
               ? {
                   action: "daily_list",

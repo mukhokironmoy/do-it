@@ -63,31 +63,33 @@ grant usage on schema auth to authenticated;`);
       ).rows[0].data;
     });
   let interleave: (() => Promise<void>) | undefined;
+  const setTime = async (instant: string) => {
+    // Test-only clock; production continues to use the database server clock.
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(instant))
+      throw new Error("Invalid test date");
+    await db.exec(
+      `create or replace function private.test_now() returns timestamptz language sql stable as $$ select '${instant}'::timestamptz $$`,
+    );
+    for (const row of (
+      await db.query<{ definition: string }>(
+        `select pg_get_functiondef(p.oid) as definition from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' and (pg_get_functiondef(p.oid) ilike '%current_timestamp%' or pg_get_functiondef(p.oid) ilike '%clock_timestamp()%')`,
+      )
+    ).rows)
+      await db.exec(
+        row.definition.replaceAll(
+          /current_timestamp|clock_timestamp\(\)/gi,
+          "private.test_now()",
+        ),
+      );
+  };
   return {
     close: () => db.close(),
     rotation,
     beforePlanningCommit: (callback: () => Promise<void>) => {
       interleave = callback;
     },
-    setDate: async (date: string) => {
-      // Test-only clock; production continues to use the database server clock.
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-        throw new Error("Invalid test date");
-      await db.exec(
-        `create or replace function private.test_now() returns timestamptz language sql stable as $$ select '${date}T06:00:00Z'::timestamptz $$`,
-      );
-      for (const row of (
-        await db.query<{ definition: string }>(
-          `select pg_get_functiondef(p.oid) as definition from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.prokind='f' and (pg_get_functiondef(p.oid) ilike '%current_timestamp%' or pg_get_functiondef(p.oid) ilike '%clock_timestamp()%')`,
-        )
-      ).rows)
-        await db.exec(
-          row.definition.replaceAll(
-            /current_timestamp|clock_timestamp\(\)/gi,
-            "private.test_now()",
-          ),
-        );
-    },
+    setDate: (date: string) => setTime(date + "T06:00:00Z"),
+    setTime,
     rpc: async (
       user: string | null,
       args?: Record<string, unknown>,

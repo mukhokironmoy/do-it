@@ -22,6 +22,7 @@ export type Assignment = {
   task: TaskDetails;
 };
 export type PlannerState = {
+  schedule: { task: TaskDetails; missed: boolean; overdue: boolean }[];
   revision: number;
   today: string;
   categories: { id: string; title: string }[];

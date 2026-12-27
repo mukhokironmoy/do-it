@@ -1,6 +1,6 @@
 ﻿# Do It
 
-Supports automatic Horizontal and Vertical Rotation, Daily Lists, saved Daily Plans, reusable Day Templates, Task capture, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
+Supports automatic Horizontal and Vertical Rotation, Daily Lists, saved Daily Plans, reusable Day Templates, Deadlines and Scheduled Commitments, Task capture, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
 
 ## Local setup
 
@@ -76,3 +76,13 @@ Mandatory work appears once outside N in the first compatible Block, or in one f
 Each mandatory date and each rotational cycle has independent checklist progress. Unfinished rotations retain progress; fresh occurrences start unchecked. Selection never commits a cycle. Finish cycle stops at the boundary; Wrap can select next-cycle work early and retains its completion credit even if an earlier completion is undone. A definition is selected and completed at most once per local date. Completed definitions remain on Boards with a Completed today indicator.
 
 Recurring completion and checklist edits supply the returned `occurrence_id` and `occurrence_date` as `date`, as well as the saved Task revision. Replay exactly the same request after an unconfirmed save. Direct Board completion resolves an occurrence without creating an assignment. Undo reverses the exact completion and preserves unrelated cycle credits. The Daily List API tests exercise these rules with controlled dates; desktop and touch browser tests verify configuration, Skip today, completion, Undo, confirmation cancellation and synchronized saved views. Independent live Supabase-session contention remains unverified without a configured project.
+
+## Deadlines and Schedule for Today
+
+Ordinary Task details accept a Deadline with optional due time, a Scheduled Commitment with date and complete start/end window, or both. Windows must end after they start. Clear the date to remove its times. Recurring definitions cannot carry these dates; converting dated work to Daily requires confirmation before dates are removed.
+
+Dated work stays outside automatic allocation. Select it manually from Boards or a Block to work early, or complete it directly. Relevant dated work appears once in the collapsible schedule above mobile Blocks and beside desktop Blocks, using the shared checklist gate and immediate Undo. A relevant schedule entry takes precedence over a saved manual Block placement; changing its dates restores that placement when it no longer belongs in the schedule. Adding dates to pending automatic work releases its current placement and capacity without refilling automatically or deleting its assignment history.
+
+The schedule shows overlapping windows independently, timed entries chronologically, then date-only entries by descending priority, due date and stable identity. Only applicable times affect ordering. Overdue Deadlines stay visible until completion; a passed due time uses the owner's timezone. Unfinished past windows appear under Missed with their original window and any Deadline status. Missing a window alone does not make a Task overdue. Future date navigation previews dated work and template assignments without generating an ordinary plan.
+
+API tests cover invalid windows, both date properties, local midnight and due-time boundaries, overlaps, deterministic ordering, early completion, exact Undo, date edits after Undo, manual placement restoration, request replay, conflicts and owner isolation. Browser tests cover desktop and touch layouts, collapse, checklist blocking, completion/Undo, Board agreement and future previews. Migrations are applied to fresh isolated PostgreSQL databases in these tests; live Supabase sessions still require provisioned credentials. Permanent deletion and scheduled rollover remain in tickets 09 and 10.

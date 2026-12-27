@@ -22,6 +22,11 @@ type Item = {
   allowance?: number;
   boundary?: "wrap" | "finish-cycle";
   recurrence?: "mandatory" | "rotational" | null;
+  deadline?: string | null;
+  due_time?: string | null;
+  scheduled_date?: string | null;
+  scheduled_start?: string | null;
+  scheduled_end?: string | null;
   occurrence_id?: string;
   occurrence_date?: string;
   completion?: null | { id: string; title: string };

@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails, type Label } from "./api";
+import { TaskDates } from "./TaskDates";
 
 export type CompleteTask = (task: Item) => void;
 export function TaskCard({
   task,
   complete,
   pending,
+  date,
 }: {
   task: Item;
   complete: CompleteTask;
   pending: boolean;
+  date?: string;
 }) {
   const [open, setOpen] = useState(false);
   const checklist = task.checklist ?? [];
@@ -36,6 +39,7 @@ export function TaskCard({
           {task.title}
         </button>
       </div>
+      <TaskDates task={task} date={date} />
       {task.recurrence && (
         <p className="text-sm">
           {task.recurrence === "mandatory" ? "Mandatory daily" : "Rotational"}
@@ -170,6 +174,11 @@ function Editor({
         labels: draft.labels,
         checklist: draft.checklist,
         recurrence: draft.recurrence,
+        deadline: draft.deadline,
+        due_time: draft.due_time,
+        scheduled_date: draft.scheduled_date,
+        scheduled_start: draft.scheduled_start,
+        scheduled_end: draft.scheduled_end,
         occurrence_id: draft.occurrence_id,
         date: draft.occurrence_date,
       };
@@ -245,6 +254,72 @@ function Editor({
               <option value="mandatory">Mandatory daily</option>
             </select>
           </label>
+        )}
+        {!draft.recurrence && (
+          <fieldset className="grid gap-3">
+            <legend>Deadline and Scheduled Commitment</legend>
+            <label>
+              Deadline
+              <input
+                type="date"
+                value={draft.deadline ?? ""}
+                onChange={(e) =>
+                  edit({
+                    deadline: e.target.value || null,
+                    ...(!e.target.value ? { due_time: null } : {}),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Due time
+              <input
+                type="time"
+                disabled={!draft.deadline}
+                value={draft.due_time ?? ""}
+                onChange={(e) => edit({ due_time: e.target.value || null })}
+              />
+            </label>
+            <label>
+              Scheduled date
+              <input
+                type="date"
+                value={draft.scheduled_date ?? ""}
+                onChange={(e) =>
+                  edit({
+                    scheduled_date: e.target.value || null,
+                    ...(!e.target.value
+                      ? { scheduled_start: null, scheduled_end: null }
+                      : {}),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Scheduled start
+              <input
+                type="time"
+                required={!!draft.scheduled_date}
+                disabled={!draft.scheduled_date}
+                value={draft.scheduled_start ?? ""}
+                onChange={(e) =>
+                  edit({ scheduled_start: e.target.value || null })
+                }
+              />
+            </label>
+            <label>
+              Scheduled end
+              <input
+                type="time"
+                required={!!draft.scheduled_date}
+                disabled={!draft.scheduled_date}
+                value={draft.scheduled_end ?? ""}
+                onChange={(e) =>
+                  edit({ scheduled_end: e.target.value || null })
+                }
+              />
+            </label>
+          </fieldset>
         )}
         <label>
           Priority

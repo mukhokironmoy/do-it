@@ -1,4 +1,4 @@
-﻿# Release 1 progress
+# Release 1 progress
 
 | Ticket | Status | Notes |
 | --- | --- | --- |
@@ -15,4 +15,7 @@
 
 | [07: Daily Lists and recurring activities](issues/07-daily-lists.md) | resolved | Mandatory/date and rotational/cycle occurrences, shared allowances, boundaries, retries, Undo and desktop/touch workflows verified; live Supabase contention requires configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 07.
+| [08: Deadlines and Schedule for Today](issues/08-schedule.md) | resolved | Dated work, local date/time boundaries, schedule precedence, overlaps, Missed, completion/Undo and desktop/touch previews verified. Live Supabase verification needs configuration. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 08.
+
