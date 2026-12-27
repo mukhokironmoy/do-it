@@ -1,6 +1,6 @@
 ﻿# Do It
 
-Supports automatic Horizontal Rotation and saved manual Daily Plans, reusable Day Templates, ordinary Task capture in Regular Lists, Task details, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
+Supports automatic Horizontal and Vertical Rotation, Daily Lists, saved Daily Plans, reusable Day Templates, Task capture, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
 
 ## Local setup
 
@@ -47,7 +47,7 @@ Set weekday defaults or choose a template for a particular date. A date override
 
 `planner({input: {action: 'ensure', date?}})` opens today's single persisted plan; `read` returns saved state without allocation. Future dates expose template assignments without creating a plan; missing past dates remain missing. Mutations require a stable `request_id` and the returned planner `revision`. Retry the same payload after an unconfirmed save, or reload the revision to resolve a conflict. **Synchronize**, focus and reconnect refetch persisted state without rebuilding it. Both views use the same Task details, completion and exact Undo operations. Completion records link to an existing dated assignment when present and keep direct unallocated completions separate.
 
-The planner API tests cover precedence, blank fallback, nested ownership checks, snapshots, exclusions, unmapping, template deletion, conflicting revisions, concurrent opens, assignment order and origin, and completion/Undo. Browser tests cover these workflows at 390px touch and 1280px desktop, including reload and retry after a committed response is lost. Recurring work, dated schedules and rollover remain with subsequent release tickets. Independent-session lock contention still requires live Supabase verification; PGlite serializes test transactions.
+The planner API tests cover precedence, blank fallback, nested ownership checks, snapshots, exclusions, unmapping, template deletion, conflicting revisions, concurrent opens, assignment order and origin, and completion/Undo. Browser tests cover these workflows at 390px touch and 1280px desktop, including reload and retry after a committed response is lost. Dated schedules and rollover recovery remain with subsequent release tickets. Independent-session lock contention still requires live Supabase verification; PGlite serializes test transactions.
 
 ## Automatic allocation
 
@@ -66,3 +66,13 @@ The rotation tests exercise all five partial-completion examples with controlled
 **Refresh** explicitly reconciles Board moves and lost eligibility, retains compatible placement and order, and fills genuine vacancies or unused capacity. Switching templates preserves completed history, carries automatic capacity across matching Blocks in category order and retains compatible manual work; incompatible work is postponed. The current capacity mapping is stored separately from the original charged Block. Synchronization alone never starts a refresh.
 
 The refresh tests cover repeated and replayed concurrent API requests, consumed slots, source precedence, manual workload beyond N, Board moves, optional times and template replacement. Keyboard and touch browser workflows verify saved order, movement, exclusions and counts through reload. Live independent-session contention still needs configured Supabase credentials.
+
+## Daily Lists
+
+Use **Organize** on a List to choose Daily, its rotational allowance and its cycle boundary (Wrap by default, or Finish cycle). Task details choose Rotational or Mandatory daily. Moving between Daily Lists retains recurrence; moving to Regular requires confirmation. Ordinary Tasks moved into a Daily List become rotational.
+
+Mandatory work appears once outside N in the first compatible Block, or in one fallback Dailies Block, including on blank days. **Skip today** leaves that occurrence incomplete through refresh; tomorrow starts fresh. Rotational work takes turns between eligible Daily Lists before Regular Lists, sharing each List's allowance across the day's Blocks. Postponed work consumes today's slot and retains queue precedence tomorrow. Blank days suppress automatic rotational work.
+
+Each mandatory date and each rotational cycle has independent checklist progress. Unfinished rotations retain progress; fresh occurrences start unchecked. Selection never commits a cycle. Finish cycle stops at the boundary; Wrap can select next-cycle work early and retains its completion credit even if an earlier completion is undone. A definition is selected and completed at most once per local date. Completed definitions remain on Boards with a Completed today indicator.
+
+Recurring completion and checklist edits supply the returned `occurrence_id` and `occurrence_date` as `date`, as well as the saved Task revision. Replay exactly the same request after an unconfirmed save. Direct Board completion resolves an occurrence without creating an assignment. Undo reverses the exact completion and preserves unrelated cycle credits. The Daily List API tests exercise these rules with controlled dates; desktop and touch browser tests verify configuration, Skip today, completion, Undo, confirmation cancellation and synchronized saved views. Independent live Supabase-session contention remains unverified without a configured project.

@@ -18,6 +18,14 @@ type Item = {
   description?: string;
   priority?: number;
   revision: number;
+  list_type?: "regular" | "daily";
+  allowance?: number;
+  boundary?: "wrap" | "finish-cycle";
+  recurrence?: "mandatory" | "rotational" | null;
+  occurrence_id?: string;
+  occurrence_date?: string;
+  completion?: null | { id: string; title: string };
+  skipped?: boolean;
   checklist?: Check[];
   labels?: Label[];
 };

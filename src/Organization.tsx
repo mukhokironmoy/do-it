@@ -46,6 +46,9 @@ function Editor({
   const [parent, setParent] = useState(item.parent_id ?? "");
   const [before, setBefore] = useState("");
   const [positioned, setPositioned] = useState(false);
+  const [listType, setListType] = useState(item.list_type ?? "regular");
+  const [allowance, setAllowance] = useState(item.allowance ?? 2);
+  const [boundary, setBoundary] = useState(item.boundary ?? "wrap");
   const client = useQueryClient();
   useEffect(() => {
     dialog.current?.showModal();
@@ -95,10 +98,31 @@ function Editor({
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
+          const losesRecurrence =
+            (item.kind === "regular" &&
+              item.list_type === "daily" &&
+              listType === "regular") ||
+            (item.kind === "ordinary" &&
+              !!item.recurrence &&
+              items.find((i) => i.id === parent)?.list_type !== "daily");
+          if (
+            losesRecurrence &&
+            !window.confirm("Moving to Regular removes recurrence. Continue?")
+          )
+            return;
           mutation.mutate({
             id: item.id,
             revision,
             request_id: crypto.randomUUID(),
+            confirm_recurrence_loss: losesRecurrence,
+            ...(item.kind === "regular"
+              ? {
+                  action: "daily_list",
+                  list_type: listType,
+                  allowance,
+                  boundary,
+                }
+              : {}),
             ...(item.kind !== "ordinary" ? { title } : {}),
             ...(item.kind === "ordinary" ? { parent } : {}),
             ...(positioned || item.kind === "ordinary"
@@ -168,6 +192,51 @@ function Editor({
                     ))}
                 </select>
               </label>
+            </>
+          )}
+          {item.kind === "regular" && (
+            <>
+              <label>
+                List type
+                <select
+                  aria-label="List type"
+                  value={listType}
+                  onChange={(e) =>
+                    setListType(e.target.value as "daily" | "regular")
+                  }
+                >
+                  <option value="regular">Regular</option>
+                  <option value="daily">Daily</option>
+                </select>
+              </label>
+              {listType === "daily" && (
+                <>
+                  <label>
+                    Rotational allowance
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={allowance}
+                      onChange={(e) => setAllowance(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Cycle boundary
+                    <select
+                      aria-label="Cycle boundary"
+                      value={boundary}
+                      onChange={(e) =>
+                        setBoundary(e.target.value as "wrap" | "finish-cycle")
+                      }
+                    >
+                      <option value="wrap">Wrap</option>
+                      <option value="finish-cycle">Finish cycle</option>
+                    </select>
+                  </label>
+                </>
+              )}
             </>
           )}
           <label>

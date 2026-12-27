@@ -52,6 +52,8 @@ export async function rotationFixture(
   const complete = async (taskId: string) => {
     const task = (await db.rpc(owner, { id: taskId }, "task_details")) as {
       revision: number;
+      occurrence_id?: string;
+      occurrence_date?: string;
     };
     const id = crypto.randomUUID();
     await db.rpc(
@@ -60,6 +62,8 @@ export async function rotationFixture(
         action: "complete",
         id: taskId,
         revision: task.revision,
+        occurrence_id: task.occurrence_id,
+        date: task.occurrence_date,
         request_id: id,
       },
       "change_task",

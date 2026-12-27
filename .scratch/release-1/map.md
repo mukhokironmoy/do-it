@@ -13,4 +13,6 @@
 
 | [06: Postponement, refresh and manual overrides](issues/06-postpone-refresh.md) | resolved | API, keyboard/touch reload workflows, capacity and template replacement checks pass; live Supabase contention requires configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 06.
+| [07: Daily Lists and recurring activities](issues/07-daily-lists.md) | resolved | Mandatory/date and rotational/cycle occurrences, shared allowances, boundaries, retries, Undo and desktop/touch workflows verified; live Supabase contention requires configuration. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 07.

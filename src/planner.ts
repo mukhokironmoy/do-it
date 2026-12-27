@@ -18,7 +18,7 @@ export type Assignment = {
   original_sequence: number | null;
   charged_block: string | null;
   block_id: string | null;
-  disposition: "active" | "postponed";
+  disposition: "active" | "postponed" | "skipped";
   task: TaskDetails;
 };
 export type PlannerState = {

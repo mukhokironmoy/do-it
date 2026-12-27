@@ -250,6 +250,8 @@ export function DailyTasks({ items }: { items: Item[] }) {
                                   action: "complete",
                                   id: task.id,
                                   revision: task.revision,
+                                  occurrence_id: task.occurrence_id,
+                                  date: task.occurrence_date,
                                   request_id: crypto.randomUUID(),
                                 })
                               }
@@ -283,12 +285,17 @@ export function DailyTasks({ items }: { items: Item[] }) {
                                   disabled={planner.mutation.isPending}
                                   onClick={() =>
                                     change({
-                                      action: "remove",
+                                      action:
+                                        a.task.recurrence === "mandatory"
+                                          ? "skip"
+                                          : "remove",
                                       task_id: a.task_id,
                                     })
                                   }
                                 >
-                                  Postpone {a.task.title} until Tomorrow
+                                  {a.task.recurrence === "mandatory"
+                                    ? `Skip ${a.task.title} today`
+                                    : `Postpone ${a.task.title} until Tomorrow`}
                                 </button>
                                 <label>
                                   Move {a.task.title}

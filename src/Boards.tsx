@@ -100,6 +100,8 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
       revision: number;
       request_id: string;
       action: string;
+      occurrence_id?: string;
+      date?: string;
     }) => rpc<TaskDetails>("change_task", { input }),
     onSuccess: (saved) => {
       setCompleted(saved);
@@ -118,6 +120,8 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
         revision: task.revision,
         request_id: crypto.randomUUID(),
         action: "complete",
+        occurrence_id: task.occurrence_id,
+        date: task.occurrence_date,
       });
   };
   const recovery = useMutation({
@@ -291,12 +295,25 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                               target.dataset.dropBefore === task.id
                             )
                               return;
+                            const losesRecurrence =
+                              !!task.recurrence &&
+                              items.find(
+                                (i) => i.id === target.dataset.dropList,
+                              )?.list_type !== "daily";
+                            if (
+                              losesRecurrence &&
+                              !window.confirm(
+                                "Moving to a Regular List removes recurrence. Continue?",
+                              )
+                            )
+                              return;
                             movement.mutate({
                               id: task.id,
                               revision: task.revision,
                               request_id: crypto.randomUUID(),
                               parent: target.dataset.dropList,
                               before: target.dataset.dropBefore ?? null,
+                              confirm_recurrence_loss: losesRecurrence,
                             });
                           }}
                         >
@@ -312,6 +329,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                           <label>
                             Add {task.title} to today
                             <select
+                              aria-label={"Add " + task.title + " to today"}
                               value=""
                               disabled={
                                 planner.mutation.isPending ||

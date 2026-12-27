@@ -15,11 +15,17 @@ export type RotationSnapshot = {
     };
   };
   assignments?: {
+    task_id?: string;
+    recurrence?: string | null;
     source_list: string;
     category: string;
     original_sequence: number;
     capacity_block: string | null;
   }[];
+  daily_lists?: { id: string; category: string | null; allowance: number }[];
+  recurring?: { id: string; parent_id: string; cycle: number }[];
+  mandatory?: { id: string; parent_id: string; category: string | null }[];
+  excluded_tasks?: string[];
   lists: { id: string; category: string }[];
   tasks: { id: string; parent_id: string }[];
   history: {
@@ -33,9 +39,11 @@ export type RotationSnapshot = {
 export type Selection = {
   task_id: string;
   source_list: string;
-  category: string;
-  charged_block: string;
+  category: string | null;
+  charged_block: string | null;
   original_sequence: number;
+  cycle?: number;
+  mandatory?: boolean;
 };
 
 export function selectRegular(snapshot: RotationSnapshot): Selection[] {
@@ -56,7 +64,8 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
   }
   const existing = snapshot.assignments ?? [];
   for (const a of existing)
-    cursors.set(a.category, { list: a.source_list, after: true });
+    if (snapshot.lists.some((l) => l.id === a.source_list))
+      cursors.set(a.category, { list: a.source_list, after: true });
   const sequence =
     Math.max(-1, ...existing.map((a) => a.original_sequence)) + 1;
   for (const block of snapshot.plan.snapshot.blocks) {
@@ -108,6 +117,114 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
   return selected;
 }
 
+function selectDaily(snapshot: RotationSnapshot): Selection[] {
+  const selected: Selection[] = [];
+  const blocks = snapshot.plan.snapshot.blocks;
+  for (const task of snapshot.mandatory ?? []) {
+    const block = snapshot.plan.snapshot.blank
+      ? undefined
+      : blocks.find(
+          (b) =>
+            b.category === task.category &&
+            !b.excluded.includes(task.parent_id),
+        );
+    selected.push({
+      task_id: task.id,
+      source_list: task.parent_id,
+      category: task.category,
+      charged_block: block?.id ?? null,
+      original_sequence: -1,
+      mandatory: true,
+    });
+  }
+  if (snapshot.plan.snapshot.blank) return selected;
+  const excluded = new Set(snapshot.excluded_tasks ?? []);
+  const used = new Map<string, number>();
+  for (const a of snapshot.assignments ?? [])
+    if (a.recurrence !== "mandatory")
+      used.set(a.source_list, (used.get(a.source_list) ?? 0) + 1);
+  const cursors = new Map<string, string>();
+  for (const a of snapshot.assignments ?? [])
+    if (snapshot.daily_lists?.some((l) => l.id === a.source_list))
+      cursors.set(a.category, a.source_list);
+  let sequence =
+    Math.max(
+      -1,
+      ...(snapshot.assignments ?? []).map((a) => a.original_sequence),
+    ) + 1;
+  for (const block of blocks) {
+    const mapped = (snapshot.daily_lists ?? []).filter(
+      (l) => l.category === block.category,
+    );
+    const ring = [
+      ...new Set([...block.list_order, ...mapped.map((l) => l.id)]),
+    ].filter(
+      (id) => mapped.some((l) => l.id === id) && !block.excluded.includes(id),
+    );
+    let position = Math.max(
+      0,
+      ring.indexOf(cursors.get(block.category) ?? "") + 1,
+    );
+    let empty = 0;
+    const capacity = Math.max(
+      0,
+      block.n -
+        (snapshot.assignments ?? []).filter(
+          (a) => a.capacity_block === block.id,
+        ).length,
+    );
+    for (
+      let count = 0;
+      count < capacity && ring.length && empty < ring.length;
+    ) {
+      const id = ring[position++ % ring.length];
+      const list = mapped.find((l) => l.id === id)!;
+      const task =
+        (used.get(id) ?? 0) < list.allowance
+          ? snapshot.recurring?.find(
+              (t) => t.parent_id === id && !excluded.has(t.id),
+            )
+          : undefined;
+      if (!task) {
+        empty++;
+        continue;
+      }
+      selected.push({
+        task_id: task.id,
+        source_list: id,
+        category: block.category,
+        charged_block: block.id,
+        original_sequence: sequence++,
+        cycle: task.cycle,
+      });
+      excluded.add(task.id);
+      used.set(id, (used.get(id) ?? 0) + 1);
+      cursors.set(block.category, id);
+      empty = 0;
+      count++;
+    }
+  }
+  return selected;
+}
+
+function selectWork(snapshot: RotationSnapshot): Selection[] {
+  const daily = selectDaily(snapshot);
+  const regular = selectRegular({
+    ...snapshot,
+    assignments: [
+      ...(snapshot.assignments ?? []),
+      ...daily
+        .filter((a) => !a.mandatory)
+        .map((a) => ({
+          ...a,
+          category: a.category!,
+          capacity_block: a.charged_block,
+        })),
+    ],
+  });
+  return [...daily, ...regular];
+}
+
 export async function ensureAutomatic(
   input: Record<string, unknown>,
   snapshot: () => Promise<RotationSnapshot | null>,
@@ -117,7 +234,7 @@ export async function ensureAutomatic(
   for (let attempt = 0; attempt < 8; attempt++) {
     const state = await snapshot();
     if (!state || state.generated) return read();
-    if (await commit(state.revision, selectRegular(state))) return read();
+    if (await commit(state.revision, selectWork(state))) return read();
   }
   throw new Error(`Conflict: reload planner for ${input.date ?? "today"}`);
 }

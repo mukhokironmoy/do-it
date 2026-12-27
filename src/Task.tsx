@@ -20,7 +20,7 @@ export function TaskCard({
         <button
           className="secondary"
           aria-label={"Complete " + task.title}
-          disabled={pending}
+          disabled={pending || !!task.completion || task.skipped}
           onClick={() => {
             if (checklist.some((c) => !c.checked)) setOpen(true);
             else complete(task);
@@ -36,6 +36,16 @@ export function TaskCard({
           {task.title}
         </button>
       </div>
+      {task.recurrence && (
+        <p className="text-sm">
+          {task.recurrence === "mandatory" ? "Mandatory daily" : "Rotational"}
+          {task.completion
+            ? " · Completed today"
+            : task.skipped
+              ? " · Skipped today"
+              : ""}
+        </p>
+      )}
       {(task.description ||
         task.priority !== 0 ||
         checklist.length > 0 ||
@@ -156,6 +166,9 @@ function Editor({
         priority: draft.priority,
         labels: draft.labels,
         checklist: draft.checklist,
+        recurrence: draft.recurrence,
+        occurrence_id: draft.occurrence_id,
+        date: draft.occurrence_date,
       };
       return rpc<TaskDetails>("change_task", { input: request.current });
     },
@@ -213,6 +226,23 @@ function Editor({
             onChange={(e) => edit({ description: e.target.value })}
           />
         </label>
+        {draft.recurrence && (
+          <label>
+            Recurrence
+            <select
+              aria-label="Recurrence"
+              value={draft.recurrence}
+              onChange={(e) =>
+                edit({
+                  recurrence: e.target.value as "mandatory" | "rotational",
+                })
+              }
+            >
+              <option value="rotational">Rotational</option>
+              <option value="mandatory">Mandatory daily</option>
+            </select>
+          </label>
+        )}
         <label>
           Priority
           <input
