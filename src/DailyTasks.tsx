@@ -230,8 +230,9 @@ export function DailyTasks({ items }: { items: Item[] }) {
                       const assignments = plan.assignments.filter(
                         (a) =>
                           a.block_id === block.id &&
-                          a.disposition === "active" &&
-                          !a.task.completion,
+                          (today
+                            ? a.disposition === "active" && !a.task.completion
+                            : a.disposition !== "postponed"),
                       );
                       const available = items.filter(
                         (i) =>
@@ -282,6 +283,17 @@ export function DailyTasks({ items }: { items: Item[] }) {
                                     })
                                   }
                                 />
+                                {!today && (
+                                  <p className="text-sm">
+                                    {a.task.skipped
+                                      ? "Skipped"
+                                      : a.task.missed
+                                        ? "Missed"
+                                        : a.task.completion
+                                          ? "Completed"
+                                          : "Unfinished"}
+                                  </p>
+                                )}
                                 <p className="text-sm">
                                   From{" "}
                                   {items.find((i) => i.id === a.source_list)

@@ -19,5 +19,7 @@
 
 | [09: Safe deletion and cross-type task management](issues/09-safe-data-management.md) | resolved | Atomic cascade previews/confirmation, rollback/retry/ownership, conversion history and desktop/touch cancellation verified. Review fix covers moved-List origin history. Full suite: 71 passed, two live tests skipped; live Supabase contention requires configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 09.
+| [10: Midnight rollover and downtime recovery](issues/10-rollover-recovery.md) | resolved | Shared recovery, mandatory misses/skips, gap preservation, trusted scheduling, midnight interleaving and desktop/touch history/future navigation verified. Hosted Cron and live contention require configured Supabase. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 10.
 

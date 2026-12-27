@@ -31,6 +31,7 @@ type Item = {
   occurrence_date?: string;
   completion?: null | { id: string; title: string };
   skipped?: boolean;
+  missed?: boolean;
   checklist?: Check[];
   labels?: Label[];
 };

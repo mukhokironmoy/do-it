@@ -1,8 +1,6 @@
+import { runPlanner } from "../_shared/ensure-today.ts";
 import { createClient } from "@supabase/supabase-js";
-import {
-  ensureAutomatic,
-  type RotationSnapshot,
-} from "../_shared/horizontal.ts";
+import { type RotationSnapshot } from "../_shared/horizontal.ts";
 
 declare const Deno: {
   env: { get(name: string): string | undefined };
@@ -23,11 +21,14 @@ Deno.serve(async (request: Request) => {
         headers: { Authorization: request.headers.get("Authorization") ?? "" },
       },
     });
+    const scheduled =
+      request.headers.get("Authorization") ===
+      `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`;
     const {
       data: { user: identity },
       error,
     } = await user.auth.getUser();
-    if (error || !identity)
+    if (!scheduled && (error || !identity))
       return Response.json(
         { message: "Unauthorized" },
         { status: 401, headers },
@@ -42,29 +43,30 @@ Deno.serve(async (request: Request) => {
       if (error) throw error;
       return data as T;
     };
-    const state = await call<{
-      today: string;
-      plan: { local_date: string } | null;
-    }>(user, "planner", { input });
-    if (
-      !["ensure", "refresh"].includes(input.action) ||
-      !state.plan ||
-      state.plan.local_date !== state.today
-    )
-      return Response.json(state, { headers });
     const server = createClient(
       url,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+    const scheduledState = scheduled
+      ? await call<{ owner_id: string } | null>(server, "scheduled_planner", {
+          input: { action: "ensure" },
+        })
+      : null;
+    if (scheduled && !scheduledState) return Response.json(null, { headers });
+    const actor = scheduled ? scheduledState!.owner_id : identity!.id;
     const rotation = <T>(input: Record<string, unknown>) =>
-      call<T>(server, "rotation", { actor: identity.id, input });
-    const saved = await ensureAutomatic(
-      input,
+      call<T>(server, "rotation", { actor, input });
+    const saved = await runPlanner(
+      scheduled ? { action: "ensure" } : input,
+      (input) =>
+        call(
+          scheduled ? server : user,
+          scheduled ? "scheduled_planner" : "planner",
+          { input },
+        ),
       () => rotation<RotationSnapshot | null>({ action: "snapshot" }),
       (revision, selections) =>
         rotation<boolean>({ action: "commit", revision, selections }),
-      () =>
-        call(user, "planner", { input: { action: "read", date: state.today } }),
     );
     return Response.json(saved, { headers });
   } catch (error) {

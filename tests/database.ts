@@ -1,9 +1,7 @@
+import { runPlanner } from "../supabase/functions/_shared/ensure-today";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
-import {
-  ensureAutomatic,
-  type RotationSnapshot,
-} from "../supabase/functions/_shared/horizontal";
+import { type RotationSnapshot } from "../supabase/functions/_shared/horizontal";
 export const owner = crypto.randomUUID(),
   foreign = crypto.randomUUID();
 export async function database() {
@@ -98,6 +96,30 @@ grant usage on schema auth to authenticated;`);
           : `drop trigger test_delete_failure on private.items; drop function private.test_delete_failure();`,
       );
     },
+    scheduled: async (role = "service_role") =>
+      runPlanner(
+        { action: "ensure" },
+        (input) =>
+          db.transaction(async (tx) => {
+            if (!["service_role", "authenticated", "anon"].includes(role))
+              throw new Error("Invalid role");
+            await tx.exec(`set local role ${role}`);
+            return (
+              await tx.query<{ data: unknown }>(
+                "select scheduled_planner($1) as data",
+                [input],
+              )
+            ).rows[0].data;
+          }),
+        async () =>
+          (await rotation({ action: "snapshot" })) as RotationSnapshot,
+        async (revision, selections) =>
+          (await rotation({
+            action: "commit",
+            revision,
+            selections,
+          })) as boolean,
+      ),
     rotation,
     beforePlanningCommit: (callback: () => Promise<void>) => {
       interleave = callback;
@@ -109,19 +131,10 @@ grant usage on schema auth to authenticated;`);
       args?: Record<string, unknown>,
       name?: string,
     ) => {
-      const state = await rpc(user, args, name);
-      if (
-        name !== "planner" ||
-        !["ensure", "refresh"].includes(String(args?.action))
-      )
-        return state;
-      const plan = state as {
-        today: string;
-        plan: { local_date: string } | null;
-      };
-      if (!plan.plan || plan.plan.local_date !== plan.today) return state;
-      return ensureAutomatic(
+      if (name !== "planner") return rpc(user, args, name);
+      return runPlanner(
         args!,
+        (input) => rpc(user, input, "planner"),
         async () =>
           (await rotation({ action: "snapshot" }, user!)) as RotationSnapshot,
         async (revision, selections) => {
@@ -133,7 +146,6 @@ grant usage on schema auth to authenticated;`);
             user!,
           )) as boolean;
         },
-        () => rpc(user, { action: "read", date: plan.today }, "planner"),
       );
     },
   };

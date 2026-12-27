@@ -18,6 +18,7 @@ export function usePlanner(date?: string, ensure = false) {
         input: { action: ensure ? "ensure" : "read", date },
       }),
     retry: 1,
+    refetchInterval: ensure ? 30_000 : false,
   });
   const mutation = useMutation({
     mutationFn: (input: Record<string, unknown>) =>
