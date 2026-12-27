@@ -4,6 +4,124 @@ import { owner } from "./database";
 import { foreign } from "./database";
 import type { TaskDetails } from "../src/api";
 
+test("recurrence conversions retain progress, replace pending occurrences and cannot complete twice today", async () => {
+  const f = await rotationFixture(["Exercise"], [2]);
+  try {
+    const read = async (id: string) =>
+      f.db.rpc(owner, { id }, "task_details") as Promise<TaskDetails>;
+    let task = ((await f.db.rpc(owner)) as TaskDetails[]).find(
+      (t) => t.title === "Exercise1",
+    )!;
+    const check = { id: crypto.randomUUID(), title: "Warm up", checked: true };
+    await f.db.rpc(
+      owner,
+      {
+        id: task.id,
+        action: "edit",
+        revision: task.revision,
+        title: task.title,
+        description: "Keep notes",
+        priority: 4,
+        checklist: [check],
+        labels: [],
+        request_id: crypto.randomUUID(),
+      },
+      "change_task",
+    );
+    const list = f.lists[0];
+    await f.db.rpc(
+      owner,
+      {
+        id: list,
+        action: "daily_list",
+        list_type: "daily",
+        allowance: 2,
+        boundary: "wrap",
+        revision: 0,
+        request_id: crypto.randomUUID(),
+      },
+      "organize",
+    );
+    task = await read(task.id);
+    expect(task.checklist).toEqual([check]);
+    await f.call({ action: "ensure" });
+    for (const recurrence of ["mandatory", "rotational"]) {
+      await f.db.rpc(
+        owner,
+        {
+          id: task.id,
+          action: "recurrence",
+          recurrence,
+          revision: task.revision,
+          request_id: crypto.randomUUID(),
+        },
+        "change_task",
+      );
+      task = await read(task.id);
+      const state = await f.change({ action: "refresh" });
+      expect(
+        state.plan!.assignments.find((a) => a.task_id === task.id)!.task
+          .occurrence_id,
+      ).toBe(task.occurrence_id);
+      expect(task.checklist).toEqual([check]);
+      expect(task).toMatchObject({ description: "Keep notes", priority: 4 });
+    }
+    expect(task).toMatchObject({ cycle: 0 });
+    const completion = await f.complete(task.id);
+    const currentList = ((await f.db.rpc(owner)) as TaskDetails[]).find(
+      (t) => t.id === list,
+    )!;
+    await f.db.rpc(
+      owner,
+      {
+        id: list,
+        action: "daily_list",
+        list_type: "regular",
+        allowance: 2,
+        boundary: "wrap",
+        revision: currentList.revision,
+        confirm_recurrence_loss: true,
+        request_id: crypto.randomUUID(),
+      },
+      "organize",
+    );
+    task = await read(task.id);
+    await expect(
+      f.db.rpc(
+        owner,
+        {
+          id: task.id,
+          action: "complete",
+          revision: task.revision,
+          request_id: crypto.randomUUID(),
+        },
+        "change_task",
+      ),
+    ).rejects.toThrow();
+    expect(
+      (await f.change({ action: "refresh" })).plan!.assignments.filter(
+        (a) => a.task_id === task.id,
+      ),
+    ).toHaveLength(1);
+    expect(
+      (await f.call({ action: "read" })).plan!.assignments.find(
+        (a) => a.task_id === task.id,
+      )!.task.completion,
+    ).toBeTruthy();
+    expect(task.checklist).toEqual([check]);
+    await f.undo(task.id, completion);
+    expect((await read(task.id)).completion).toBeNull();
+    await f.complete(task.id);
+    expect(
+      (await f.call({ action: "read" })).plan!.assignments.find(
+        (a) => a.task_id === task.id,
+      )!.task.completion,
+    ).toBeTruthy();
+  } finally {
+    await f.db.close();
+  }
+});
+
 test("Refresh moves mandatory work out of a removed Block, and Undo restores recurring placement", async () => {
   const f = await rotationFixture(["Routine"], [2]);
   try {

@@ -33,7 +33,7 @@ alter table private.completions add foreign key(owner_id,occurrence_id) referenc
 drop index private.one_effective_completion;
 create unique index one_effective_ordinary_completion on private.completions(owner_id,task_id) where not reversed and type='ordinary';
 create unique index one_effective_occurrence_completion on private.completions(owner_id,occurrence_id) where not reversed;
-create unique index one_recurring_completion_per_date on private.completions(owner_id,task_id,local_date) where not reversed and type<>'ordinary';
+create unique index one_definition_completion_per_date on private.completions(owner_id,task_id,local_date) where not reversed;
 
 create function private.current_cycle(actor uuid, list_id uuid) returns integer
 language plpgsql stable set search_path='' as $$
@@ -58,9 +58,10 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
   if cycle is null then
     select a.occurrence_id into found_id from private.assignments a join private.plans p on p.owner_id=a.owner_id and p.id=a.plan_id
+      join private.occurrences o on o.owner_id=a.owner_id and o.id=a.occurrence_id and o.kind=task.recurrence
       where a.owner_id=actor and a.task_id=task.id and p.local_date=day;
     if found_id is not null then return found_id; end if;
-    select c.occurrence_id into found_id from private.completions c where c.owner_id=actor and c.task_id=task.id and c.local_date=day and not c.reversed;
+    select c.occurrence_id into found_id from private.completions c where c.owner_id=actor and c.task_id=task.id and c.local_date=day and c.type=task.recurrence and not c.reversed;
     if found_id is not null then return found_id; end if;
   end if;
   if task.recurrence='rotational' then cycle := coalesce(cycle,private.current_cycle(actor,task.parent_id)); end if;
@@ -68,7 +69,7 @@ begin
     values(actor,task.id,task.recurrence,case when task.recurrence='mandatory' then day end,cycle,
       (select coalesce(jsonb_agg(e || '{"checked":false}'::jsonb),'[]') from jsonb_array_elements(task.checklist) e)) on conflict do nothing;
   select o.id into found_id from private.occurrences o where o.owner_id=actor and o.task_id=task.id
-    and (o.local_date=day or o.cycle=occurrence.cycle);
+    and o.kind=task.recurrence and (o.local_date=day or o.cycle=occurrence.cycle);
   return found_id;
 end $$;
 
@@ -80,8 +81,14 @@ language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); saved jsonb; day date; occurrence uuid; o private.occurrences%rowtype;
 begin
   saved:=public.ordinary_task_details(input);
-  if saved->>'recurrence' is null and input->>'occurrence_id' is null then return saved; end if;
   select (current_timestamp at time zone timezone)::date into day from private.owner where id=actor;
+  if saved->>'recurrence' is null and input->>'occurrence_id' is null then
+    if saved->>'completion' is null then
+      saved:=saved || jsonb_build_object('completion',(select to_jsonb(c)-'owner_id' from private.completions c
+        where c.owner_id=actor and c.task_id=(saved->>'id')::uuid and c.local_date=day and not c.reversed));
+    end if;
+    return saved;
+  end if;
   occurrence := (input->>'occurrence_id')::uuid;
   if occurrence is null then occurrence:=private.occurrence(actor,(saved->>'id')::uuid,coalesce((input->>'date')::date,day)); end if;
   select * into o from private.occurrences where owner_id=actor and id=occurrence and task_id=(saved->>'id')::uuid;
@@ -103,12 +110,60 @@ end $$;
 
 revoke all on function private.current_cycle(uuid,uuid),private.occurrence(uuid,uuid,date,integer) from public,anon,authenticated;
 
+-- Transfer compatible progress when changing behavior; completed assignments keep
+-- their original occurrence so conversion cannot rewrite completion history.
+create function private.convert_recurrence(actor uuid, task_id uuid, new_kind text, day date) returns void
+language plpgsql set search_path='' as $$
+declare task private.items%rowtype; progress jsonb; next_occurrence uuid;
+begin
+  select * into task from private.items where owner_id=actor and id=convert_recurrence.task_id;
+  if task.recurrence is not distinct from new_kind then return; end if;
+  progress:=task.checklist;
+  if task.recurrence is not null then
+    select o.checklist into progress from private.occurrences o
+      where o.owner_id=actor and o.task_id=task.id and o.kind=task.recurrence
+        and (o.local_date=day or o.cycle is not null)
+      order by exists(select from private.assignments a join private.plans p on p.owner_id=a.owner_id and p.id=a.plan_id
+        where a.owner_id=actor and a.occurrence_id=o.id and p.local_date=day) desc,
+        exists(select from private.completions c where c.owner_id=actor and c.occurrence_id=o.id and not c.reversed),o.cycle limit 1;
+    progress:=coalesce(progress,task.checklist);
+  end if;
+  update private.items set recurrence=new_kind,checklist=case when new_kind is null then progress else
+    (select coalesce(jsonb_agg(e || '{"checked":false}'::jsonb),'[]') from jsonb_array_elements(progress) e) end
+    where owner_id=actor and id=task.id;
+  if new_kind is not null then
+    next_occurrence:=private.occurrence(actor,task.id,day);
+    update private.occurrences set checklist=progress where owner_id=actor and id=next_occurrence
+      and not skipped and not exists(select from private.completions c where c.owner_id=actor and c.occurrence_id=next_occurrence and not c.reversed);
+  end if;
+  update private.assignments a set occurrence_id=next_occurrence
+    from private.plans p where a.owner_id=actor and p.owner_id=a.owner_id and p.id=a.plan_id and p.local_date=day and a.task_id=task.id
+      and not exists(select from private.completions c where c.owner_id=actor and c.assignment_id=a.id and not c.reversed);
+end $$;
+revoke all on function private.convert_recurrence(uuid,uuid,text,date) from public,anon,authenticated;
+
+create function private.ensure_dailies_block(actor uuid, plan uuid) returns uuid
+language plpgsql set search_path='' as $$
+declare v_snapshot jsonb; fallback uuid;
+begin
+  select p.snapshot into v_snapshot from private.plans p where p.owner_id=actor and p.id=plan;
+  select (b->>'id')::uuid into fallback from jsonb_array_elements(v_snapshot->'blocks') b where b->>'system'='dailies';
+  if fallback is null then
+    fallback:=gen_random_uuid();
+    v_snapshot:=jsonb_set(v_snapshot,'{blocks}',(v_snapshot->'blocks') || jsonb_build_array(jsonb_build_object(
+      'id',fallback,'name','Dailies','category',null,'n',0,'start','','end','','list_order','[]'::jsonb,'excluded','[]'::jsonb,'system','dailies')));
+    update private.plans p set snapshot=v_snapshot where p.owner_id=actor and p.id=plan;
+  end if;
+  return fallback;
+end $$;
+revoke all on function private.ensure_dailies_block(uuid,uuid) from public,anon,authenticated;
+
 create or replace function public.organize(input jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   actor uuid := auth.uid(); item private.items%rowtype;
   receipt private.task_requests%rowtype; destination uuid; anchor uuid;
-  ordered uuid[]; sibling uuid; saved jsonb;
+  ordered uuid[]; sibling uuid; saved jsonb; child record; day date;
   request uuid := (input->>'request_id')::uuid;
 begin
   if not exists(select from private.owner where id=actor) then raise insufficient_privilege; end if;
@@ -126,8 +181,11 @@ begin
     if input->>'list_type'='regular' and item.list_type='daily' and coalesce((input->>'confirm_recurrence_loss')::boolean,false)=false then raise exception 'Confirm loss of recurrence'; end if;
     update private.items set list_type=input->>'list_type', allowance=(input->>'allowance')::integer, boundary=input->>'boundary'
       where owner_id=actor and id=item.id;
-    update private.items set recurrence=case when input->>'list_type'='daily' then coalesce(recurrence,'rotational') end,revision=revision+1
-      where owner_id=actor and parent_id=item.id;
+    select (current_timestamp at time zone timezone)::date into day from private.owner where id=actor;
+    for child in select id,recurrence from private.items where owner_id=actor and parent_id=item.id and completion_id is null loop
+      perform private.convert_recurrence(actor,child.id,case when input->>'list_type'='daily' then coalesce(child.recurrence,'rotational') end,day);
+      update private.items set revision=revision+1 where owner_id=actor and id=child.id;
+    end loop;
   end if;
   if input ? 'title' then
     if item.kind='ordinary' or input->>'title' is null then raise exception 'Invalid rename'; end if;
@@ -149,8 +207,8 @@ begin
     if item.kind='ordinary' and item.parent_id<>destination then
       if item.recurrence is not null and (select list_type from private.items where owner_id=actor and id=destination)='regular'
         and not coalesce((input->>'confirm_recurrence_loss')::boolean,false) then raise exception 'Confirm loss of recurrence'; end if;
-      update private.items set recurrence=case when (select list_type from private.items where owner_id=actor and id=destination)='daily' then coalesce(item.recurrence,'rotational') end
-        where owner_id=actor and id=item.id;
+      select (current_timestamp at time zone timezone)::date into day from private.owner where id=actor;
+      perform private.convert_recurrence(actor,item.id,case when (select list_type from private.items where owner_id=actor and id=destination)='daily' then coalesce(item.recurrence,'rotational') end,day);
     end if;
     update private.items set parent_id=destination where owner_id=actor and id=item.id;
     if anchor is null then ordered := array_append(ordered,item.id);
@@ -178,7 +236,7 @@ create or replace function public.change_task(input jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   actor uuid := auth.uid(); task private.items%rowtype;
-  receipt private.task_requests%rowtype; entry jsonb; saved jsonb; occurrence uuid; day date; occurrence_row private.occurrences%rowtype;
+  receipt private.task_requests%rowtype; entry jsonb; saved jsonb; occurrence uuid; day date; occurrence_row private.occurrences%rowtype; completion private.completions%rowtype;
   request uuid := (input->>'request_id')::uuid;
   action text := input->>'action'; at_time timestamptz := clock_timestamp();
 begin
@@ -192,25 +250,21 @@ begin
   select * into task from private.items where owner_id=actor and id=(input->>'id')::uuid and kind='ordinary' for update;
   if not found then raise exception 'Task unavailable'; end if;
   select (at_time at time zone timezone)::date into day from private.owner where id=actor;
-  if task.recurrence is not null then
+  if task.recurrence is not null and action<>'undo' then
     occurrence := (input->>'occurrence_id')::uuid;
     if occurrence is null then
-      if action='undo' then
-        select occurrence_id into occurrence from private.completions where owner_id=actor and id=(input->>'completion_id')::uuid and task_id=task.id;
-      else occurrence:=private.occurrence(actor,task.id,day); end if;
+      occurrence:=private.occurrence(actor,task.id,day);
     end if;
     select * into occurrence_row from private.occurrences where owner_id=actor and id=occurrence and task_id=task.id;
     if not found then raise exception 'Occurrence unavailable'; end if;
-    if action not in ('undo','recurrence') and (input->>'date')::date is distinct from day then raise exception 'Current occurrence date required'; end if;
+    if action<>'recurrence' and (input->>'date')::date is distinct from day then raise exception 'Current occurrence date required'; end if;
   end if;
-  if action='undo' and task.recurrence is not null then
-    if not exists(select from private.completions where owner_id=actor and id=(input->>'completion_id')::uuid and occurrence_id=occurrence_row.id and local_date=day and not reversed) then raise exception 'Completion unavailable'; end if;
-    update private.completions set reversed=true where owner_id=actor and id=(input->>'completion_id')::uuid;
-    update private.items set revision=revision+1 where owner_id=actor and id=task.id;
-  elsif action='undo' then
-    if task.completion_id is null or task.completion_id <> (input->>'completion_id')::uuid or input->>'completion_id' is null then raise exception 'Completion unavailable'; end if;
-    update private.completions set reversed=true where owner_id=actor and id=task.completion_id;
-    update private.items set completion_id=null,revision=revision+1 where owner_id=actor and id=task.id;
+  if action='undo' then
+    select * into completion from private.completions where owner_id=actor and id=(input->>'completion_id')::uuid and task_id=task.id and not reversed;
+    if not found or (completion.occurrence_id is not null and completion.local_date<>day) then raise exception 'Completion unavailable'; end if;
+    occurrence:=completion.occurrence_id;
+    update private.completions set reversed=true where owner_id=actor and id=completion.id;
+    update private.items set completion_id=case when completion_id=completion.id then null else completion_id end,revision=revision+1 where owner_id=actor and id=task.id;
   else
     if task.completion_id is not null or (input->>'revision')::bigint is distinct from task.revision then
       raise exception 'Conflict: reload current Task' using errcode='40001', detail=public.task_details(jsonb_build_object('id',task.id))::text;
@@ -219,7 +273,9 @@ begin
     if action='recurrence' then
       if not exists(select from private.items where owner_id=actor and id=task.parent_id and list_type='daily') then raise exception 'Daily List required'; end if;
       if input->>'recurrence' is null then raise exception 'Recurrence required'; end if;
-      update private.items set recurrence=input->>'recurrence',revision=revision+1 where owner_id=actor and id=task.id;
+      perform private.convert_recurrence(actor,task.id,input->>'recurrence',day);
+      update private.items set revision=revision+1 where owner_id=actor and id=task.id;
+      occurrence:=private.occurrence(actor,task.id,day);
     elsif action='edit' then
       if input->>'recurrence' is not null and not exists(select from private.items where owner_id=actor and id=task.parent_id and list_type='daily') then raise exception 'Daily List required'; end if;
       if jsonb_typeof(input->'checklist') is distinct from 'array' or jsonb_typeof(input->'labels') is distinct from 'array' then raise exception 'Invalid details'; end if;
@@ -234,8 +290,12 @@ begin
         end if;
       end loop;
       update private.items set title=btrim(input->>'title'), description=coalesce(input->>'description',''), priority=(input->>'priority')::numeric,
-        recurrence=coalesce(input->>'recurrence',task.recurrence), checklist=case when task.recurrence is null then input->'checklist' else (select coalesce(jsonb_agg(e || '{"checked":false}'::jsonb),'[]') from jsonb_array_elements(input->'checklist') e) end, revision=revision+1 where owner_id=actor and id=task.id;
+        checklist=case when task.recurrence is null then input->'checklist' else (select coalesce(jsonb_agg(e || '{"checked":false}'::jsonb),'[]') from jsonb_array_elements(input->'checklist') e) end, revision=revision+1 where owner_id=actor and id=task.id;
       if occurrence is not null then update private.occurrences set checklist=input->'checklist' where owner_id=actor and id=occurrence; end if;
+      if input->>'recurrence' is not null and input->>'recurrence' is distinct from task.recurrence then
+        perform private.convert_recurrence(actor,task.id,input->>'recurrence',day);
+        occurrence:=private.occurrence(actor,task.id,day);
+      end if;
       delete from private.task_labels where owner_id=actor and task_id=task.id;
       for entry in select value from jsonb_array_elements(input->'labels') loop
         insert into private.labels(owner_id,name,color) values(actor,btrim(entry->>'name'),entry->>'color')
@@ -256,7 +316,8 @@ begin
       update private.items set completion_id=case when occurrence is null then request end,revision=revision+1 where owner_id=actor and id=task.id;
     else raise exception 'Unknown action'; end if;
   end if;
-  saved := public.task_details(jsonb_build_object('id',task.id,'occurrence_id',occurrence));
+  if action='undo' then saved:=public.task_details(jsonb_build_object('id',task.id));
+  else saved := public.task_details(jsonb_build_object('id',task.id,'occurrence_id',occurrence)); end if;
   insert into private.task_requests values(actor,request,input,saved);
   return saved;
 end $$;
@@ -371,7 +432,7 @@ begin
     select * into task from private.items where owner_id=actor and id=(input->>'task_id')::uuid and kind='ordinary' and completion_id is null;
     if not found then raise exception 'Task unavailable'; end if;
     if task.recurrence='mandatory' and action='remove' then raise exception 'Use Skip today'; end if;
-    if task.recurrence is not null and exists(select from private.completions where owner_id=actor and task_id=task.id and local_date=today and not reversed) then raise exception 'Already completed today'; end if;
+    if exists(select from private.completions where owner_id=actor and task_id=task.id and local_date=today and not reversed) then raise exception 'Already completed today'; end if;
     if action='skip' then
       if task.recurrence is distinct from 'mandatory' then raise exception 'Mandatory Task required'; end if;
       update private.occurrences set skipped=true where owner_id=actor and id=private.occurrence(actor,task.id,today);
@@ -408,7 +469,7 @@ end $$;
 
 create function private.reconcile_mandatory(actor uuid, plan uuid) returns void
 language plpgsql set search_path='' as $$
-declare p private.plans%rowtype; a record; destination uuid; fallback uuid;
+declare p private.plans%rowtype; a record; destination uuid;
 begin
   select * into p from private.plans where owner_id=actor and id=plan;
   for a in select placement.*,i.parent_id from private.assignments placement join private.items i on i.owner_id=placement.owner_id and i.id=placement.task_id
@@ -416,16 +477,11 @@ begin
     and not exists(select from private.completions c where c.owner_id=placement.owner_id and c.occurrence_id=placement.occurrence_id and not c.reversed) loop
     select (b->>'id')::uuid into destination from jsonb_array_elements(p.snapshot->'blocks') b
       where not (p.snapshot->>'blank')::boolean and b->>'system' is distinct from 'dailies'
-        and private.block_accepts(actor,p.snapshot,(b->>'id')::uuid,a.parent_id) limit 1;
+        and private.block_accepts(actor,p.snapshot,(b->>'id')::uuid,a.parent_id)
+      order by ((b->>'id')::uuid=a.block_id) desc limit 1;
     if destination is null then
-      select (b->>'id')::uuid into fallback from jsonb_array_elements(p.snapshot->'blocks') b where b->>'system'='dailies';
-      if fallback is null then
-        fallback:=gen_random_uuid();
-        p.snapshot:=jsonb_set(p.snapshot,'{blocks}',(p.snapshot->'blocks') || jsonb_build_array(jsonb_build_object(
-          'id',fallback,'name','Dailies','category',null,'n',0,'start','','end','','list_order','[]'::jsonb,'excluded','[]'::jsonb,'system','dailies')));
-        update private.plans set snapshot=p.snapshot where owner_id=actor and id=p.id;
-      end if;
-      destination:=fallback;
+      destination:=private.ensure_dailies_block(actor,p.id);
+      select snapshot into p.snapshot from private.plans where owner_id=actor and id=p.id;
     end if;
     update private.assignments set block_id=destination,capacity_block=null,capacity_released=true,
       occurrence_id=private.occurrence(actor,a.task_id,p.local_date)
@@ -436,14 +492,18 @@ revoke all on function private.reconcile_mandatory(uuid,uuid) from public,anon,a
 
 create function private.restore_recurring_placement() returns trigger
 language plpgsql set search_path='' as $$
-declare a record; destination uuid;
+declare a record; destination uuid; next_occurrence uuid; day date;
 begin
-  for a in select placement.id,placement.plan_id,placement.block_id,p.snapshot,i.parent_id,i.recurrence from private.assignments placement
+  for a in select placement.id,placement.plan_id,placement.block_id,placement.task_id,placement.disposition,p.snapshot,i.parent_id,i.recurrence from private.assignments placement
     join private.plans p on p.owner_id=placement.owner_id and p.id=placement.plan_id
     join private.items i on i.owner_id=placement.owner_id and i.id=placement.task_id
     join private.owner o on o.id=placement.owner_id
-    where placement.owner_id=new.owner_id and placement.occurrence_id=new.occurrence_id and placement.disposition='active'
+    where placement.owner_id=new.owner_id and placement.occurrence_id=new.occurrence_id
       and p.local_date=(current_timestamp at time zone o.timezone)::date loop
+    select (current_timestamp at time zone timezone)::date into day from private.owner where id=new.owner_id;
+    next_occurrence:=private.occurrence(new.owner_id,a.task_id,day);
+    update private.assignments set occurrence_id=next_occurrence where owner_id=new.owner_id and id=a.id;
+    if a.disposition<>'active' then continue; end if;
     if a.recurrence='mandatory' then perform private.reconcile_mandatory(new.owner_id,a.plan_id);
     elsif not private.block_accepts(new.owner_id,a.snapshot,a.block_id,a.parent_id) then
       select (b->>'id')::uuid into destination from jsonb_array_elements(a.snapshot->'blocks') b
@@ -501,7 +561,7 @@ revoke all on function private.recurring_candidates(uuid,date) from public,anon,
 
 create or replace function public.rotation(actor uuid, input jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare p private.plans%rowtype; today date; selection jsonb; occurrence uuid; fallback uuid; destination uuid; mandatory boolean;
+declare p private.plans%rowtype; today date; selection jsonb; occurrence uuid; destination uuid; mandatory boolean;
 begin
   if not exists(select from private.owner where id=actor) then raise insufficient_privilege; end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
@@ -516,14 +576,8 @@ begin
       occurrence:=private.occurrence(actor,(selection->>'task_id')::uuid,today,(selection->>'cycle')::integer);
       destination:=(selection->>'charged_block')::uuid;
       if mandatory and destination is null then
-        select (b->>'id')::uuid into fallback from jsonb_array_elements(p.snapshot->'blocks') b where b->>'system'='dailies';
-        if fallback is null then
-          fallback:=gen_random_uuid();
-          p.snapshot:=jsonb_set(p.snapshot,'{blocks}',(p.snapshot->'blocks') || jsonb_build_array(jsonb_build_object(
-            'id',fallback,'name','Dailies','category',null,'n',0,'start','','end','','list_order','[]'::jsonb,'excluded','[]'::jsonb,'system','dailies')));
-          update private.plans set snapshot=p.snapshot where owner_id=actor and id=p.id;
-        end if;
-        destination:=fallback;
+        destination:=private.ensure_dailies_block(actor,p.id);
+        select snapshot into p.snapshot from private.plans where owner_id=actor and id=p.id;
       end if;
       insert into private.assignments(owner_id,plan_id,task_id,source_list,origin,original_sequence,charged_block,block_id,category,capacity_block,capacity_category,occurrence_id)
       values(actor,p.id,(selection->>'task_id')::uuid,(selection->>'source_list')::uuid,case when mandatory then 'manual' else 'automatic' end,
@@ -553,6 +607,7 @@ begin
         where a.owner_id=actor and a.task_id=i.id and a.source_list=i.parent_id and a.disposition='postponed' and d.local_date<today) then 0 else 1 end,
       i.position,i.id),'[]') from private.items i
       where i.owner_id=actor and i.kind='ordinary' and i.recurrence is null and i.completion_id is null
+      and not exists(select from private.completions c where c.owner_id=actor and c.task_id=i.id and c.local_date=today and not c.reversed)
       and not exists(select from private.assignments a where a.owner_id=actor and a.plan_id=p.id and a.task_id=i.id)),
     'history',(select coalesce(jsonb_agg(jsonb_build_object('category',a.category,'source_list',a.source_list,
       'completed',exists(select from private.completions c where c.owner_id=actor and c.assignment_id=a.id and not c.reversed),
@@ -560,4 +615,3 @@ begin
       from private.assignments a join private.plans d on d.owner_id=a.owner_id and d.id=a.plan_id
       where a.owner_id=actor and a.origin='automatic' and a.occurrence_id is null and d.local_date<today));
 end $$;
-

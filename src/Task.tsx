@@ -46,6 +46,9 @@ export function TaskCard({
               : ""}
         </p>
       )}
+      {!task.recurrence && task.completion && (
+        <p className="text-sm">Completed today</p>
+      )}
       {(task.description ||
         task.priority !== 0 ||
         checklist.length > 0 ||

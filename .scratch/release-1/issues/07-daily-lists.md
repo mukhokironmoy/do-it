@@ -16,5 +16,16 @@
 ## Comments
 
 - Implemented Daily List settings and confirmed conversions, dated/cycle occurrences, mandatory fallback and Skip today, shared allowances, partial cycles, both boundary modes, reusable checklists, exact completion retries and Undo.
-- Verified ten Daily List API scenarios and desktop/touch browser workflows against clean migrated PostgreSQL test databases, including template changes and surviving cycle credits. Typecheck, lint and production build pass. The full suite passed all other checks; the manual-add accessibility lookup found there was corrected and both browser variants pass on rerun. Final review and suite results are recorded below.
-- Live independent-session Supabase contention is not verified: the two existing live tests require a configured disposable project. PGlite serializes test transactions.
+- Eleven Daily List API scenarios and desktop/touch browser workflows verify the acceptance criteria against clean migrated PostgreSQL test databases, including template changes, saved views, conversion progress and surviving cycle credits.
+- Final verification: `npm run typecheck`, `npm run lint`, `npm run build` pass; `npx playwright test --workers=2` finishes with 52 passed and 2 live tests skipped. `git diff --check` passes.
+- Live independent-session Supabase contention remains unverified: the two existing live tests require a configured disposable project. PGlite serializes test transactions.
+
+### Standards review
+
+No documented-standard violations. Consolidated the duplicated Dailies Block creation identified as a smell heuristic into one private operation. The follow-up review reports no remaining standards findings.
+
+### Spec review
+
+Fixed incompatible occurrence references after recurrence changes, duplicate same-date completion across conversion, stale checklist progress on conversion, and exact Undo after conversion. Regression tests cover each path; the follow-up review reports no remaining material findings.
+
+Review totals: Standards 0 remaining (1 smell resolved); Spec 0 remaining (4 correctness findings resolved).
