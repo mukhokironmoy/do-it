@@ -1,0 +1,112 @@
+# Release 1 acceptance evidence
+
+Date: 2026-12-27. Ticket: [11](issues/11-release-acceptance.md).
+Baseline: `c69e094511768810629548da60f742f9860c3c21`.
+
+**Verdict: blocked pending live verification.** Local checks establish the
+application behavior below. They do not establish independent PostgreSQL session
+lock contention, real Supabase Auth/PostgREST/Edge integration or hosted Cron.
+No configured `.env.local`, live test credentials, Supabase CLI or Docker were
+available in this workspace. No deployment was attempted; ticket 12 is unchanged.
+
+## Commands and outcomes
+
+Run from the repository root on Windows with Node 24.13.0 and bundled Chromium.
+Use `npm.cmd`/`npx.cmd` because PowerShell blocks the `npm.ps1` wrapper.
+
+| Command | Outcome |
+| --- | --- |
+| `npm.cmd run typecheck` | Passed before and after adding acceptance coverage. |
+| `npm.cmd run lint` | Passed. |
+| `npm.cmd run build` | Passed; Vite emitted dependency `use client` directive warnings. |
+| `npx.cmd playwright test tests/release-acceptance.spec.ts --workers=1` | 3 passed: two dated recurring completions; two isolated browser sessions at 390px touch and 1280px keyboard. |
+| `npm.cmd test -- --workers=2` | 79 passed, 2 live tests skipped, 0 failed (2.2 minutes). Includes all API and browser suites. |
+| Clean database migration | Each `database()` fixture creates an empty PGlite PostgreSQL database, installs Auth role/function scaffolding, then applies all ten SQL migrations in filename order. Tests execute application RPCs under anonymous, owner and foreign roles. Passed in the focused and full runs. |
+| Live Supabase suite | Not run: no configured disposable Supabase environment or credentials. The default suite skips the two live tests. |
+
+The browser adapter emulates Auth and HTTP, forwarding application operations to
+the migrated database. It does not emulate application SQL. PGlite serializes
+transactions: concurrent calls and injected stale-snapshot interleavings verify
+observable retry/conflict behavior, but cannot prove real connection lock races.
+
+## PRD acceptance matrix
+
+Paths below are under `tests/`. All listed evidence is local automated evidence.
+The parent specification's Release 1 limits apply to A14 and A18.
+
+| PRD | Evidence and observed behavior |
+| --- | --- |
+| A01 | `rotation.spec.ts`: mapped ordinary work appears in configured Block/List order. |
+| A02 | `rotation.spec.ts`: two N=3 Blocks allocate I1, P1, C1 / S1, I2, P2; after all six complete, another template sharing the category starts C2, S2. |
+| A03 | `rotation.spec.ts`: empty, unmapped, excluded and exhausted Lists terminate selection without duplication. |
+| A04 | `daily.spec.ts`: mandatory work is outside N, Daily Lists alternate and share allowances across Blocks; partial cycles and both boundary modes retain completion credit. |
+| A05 | `daily.spec.ts`: unmatched mandatory work uses one Dailies Block, including blank days; repeated Refresh cannot duplicate it. |
+| A06 | `completion.spec.ts`, `rotation.spec.ts`, `browser.spec.ts`: completion hides active work, produces one effective record, commits rotation and never refills the saved day. Exact Undo restores progress. |
+| A07 | `refresh.spec.ts`: postponing one of three assignments leaves two active after two Refresh calls despite available backlog; tomorrow restores source precedence. Keyboard/touch tests verify reload. |
+| A08 | `refresh.spec.ts`, `planner-browser.spec.ts`: manual extras exceed N, movement preserves original charge and sequence, display order persists across Refresh and reload without changing source queues. |
+| A09 | `refresh.spec.ts`, `planner.spec.ts`, `planner-browser.spec.ts`: template changes preserve history/spent capacity and compatible manual placements, postponing incompatible work. Day-only edits and saved snapshots survive reusable-template edits/deletion. |
+| A10 | `schedule.spec.ts`, `schedule-browser.spec.ts`: Deadline and dual-date Tasks appear once in Schedule for Today; schedule takes precedence over Block placement. Due-time/date-only ordering, early completion and overdue states are covered. |
+| A11 | `schedule.spec.ts`, `schedule-browser.spec.ts`: overlapping windows remain separate, ordered entries; no collision fitting. |
+| A12 | `completion.spec.ts`, `browser.spec.ts`, `schedule-browser.spec.ts`: incomplete parents are rejected at the API and open details in the browser; checking the last subtask requires explicit parent completion. |
+| A13 | `daily.spec.ts`, `data-management-browser.spec.ts`: Daily-to-Regular conversion requires confirmation; cancellation preserves recurrence and metadata. |
+| A14 | `release-acceptance.spec.ts`: complete one mandatory definition on Dec 21 and 22, read both saved dates and assert distinct occurrences/completions with correct local dates, then obtain the same reusable definition with a fresh incomplete occurrence on Dec 23. `daily.spec.ts` also verifies fresh checklists and direct Board completion. Habit/streak UI is deferred. |
+| A18 | `data-management.spec.ts`, `data-management-browser.spec.ts`: confirmed Task/List/Board deletion cascades owned descendants, occurrences, assignments, completion history and template references; unrelated history survives. Includes origin history after moves, stale impact rejection, cancellation and rollback. Reminder/habit displays are deferred. |
+| A19 | `rollover.spec.ts`: two launches interleave trusted scheduling, saved plans remain unique, retries preserve skips, and public scheduling is rejected. Actual separate-connection contention remains unverified. |
+| A23 | `daily.spec.ts`, `rollover.spec.ts`, `daily-browser.spec.ts`: Skip today stays incomplete/skipped through Refresh; tomorrow has a fresh occurrence without backlog. |
+| A24 | `schedule.spec.ts`, `schedule-browser.spec.ts`: unresolved past windows appear once under Missed with original times; a missed window alone has no overdue flag. |
+| A25 | `data-management.spec.ts`, `data-management-browser.spec.ts`: cancel preserves both dates; confirmation explicitly removes incompatible dates and defaults to rotational recurrence. |
+| A26 | `rollover.spec.ts`, `rollover-browser.spec.ts`: recover a two-day gap once, record missed mandatory dates, preserve saved dates, generate only today and do not advance rotation for absent ordinary plans. |
+
+## Five rotation examples
+
+`rotation.spec.ts` exercises every row both directly and by completing in reverse
+order and immediately undoing the completions outside the effective set. Each
+test reads the next saved date through the application API.
+
+| Effective completions | Next date's literal expected allocation |
+| --- | --- |
+| None | A1, B1, C1 |
+| A1 | B1, C1, A2 |
+| A1, C1 | B1, C2, A2 |
+| A1, B1 | C1, A2, B2 |
+| All | A2, B2, C2 |
+
+## Reliability and workflow evidence
+
+| Requirement | Evidence |
+| --- | --- |
+| Owner isolation | `api.spec.ts`, `completion.spec.ts`, `planner.spec.ts`, `schedule.spec.ts`, `data-management.spec.ts` reject anonymous/foreign access and invalid nested references. `rotation.spec.ts` rejects client access to server-only commit operations. Real Auth remains a live gate. |
+| Conflicting edits | `completion.spec.ts` and `planner.spec.ts` reject stale revisions, including shared label changes. `browser.spec.ts` retains input through conflict recovery and requires explicit revision/reload action. |
+| Transaction failure | `completion.spec.ts` verifies invalid edits roll back; `rotation.spec.ts` verifies failed batches leave no partial allocation; `data-management.spec.ts` injects a storage failure after dependent history deletion and verifies full rollback and safe retry. |
+| Lost responses | `browser.spec.ts` drops committed capture/edit/completion responses, preserves input and retries stable identities; `planner-browser.spec.ts` drops a committed day save and retries without duplication. Completion retry retains exact Undo even after synchronization. |
+| Concurrent rollover, Refresh, completion | `rollover.spec.ts`, `refresh.spec.ts`, `completion.spec.ts`, `daily.spec.ts` cover concurrent/replayed calls, exact Undo, date/occurrence identities and unique results. `rotation.spec.ts` injects completion between snapshot and commit and verifies fresh calculation. Live lock contention is outstanding. |
+| Second-session focus/reconnect | `release-acceptance.spec.ts` opens separate browser contexts against one migrated database at both sizes. Session one reorders and completes; session two receives a bubbling visibility event and sees the saved order/completion. Offline/online events then reveal exact Undo from session one. Full saved-plan equality checks prove synchronization/reload did not replace assignments or change their facts. The test deadline precedes the first 30-second periodic sync. Visibility is simulated, not a physical device focus check. |
+| Stories 1-9 | `browser.spec.ts` and `data-management-browser.spec.ts`: sign in/out, Board/List/Task capture, details, labels, checklist gate, pointer/menu/keyboard movement, cancellation, deletion, failed saves and reload. |
+| Stories 10-16 | `planner-browser.spec.ts`, `daily-browser.spec.ts`: categories, Daily List settings, reusable templates, contributing List order, weekday/date assignment and blank-day editing. |
+| Stories 17-25 | `rotation.spec.ts`, `refresh.spec.ts`, `daily-browser.spec.ts`, `planner-browser.spec.ts`: persisted rotation, manual movement, postponement, skip, explicit Refresh, completion and Undo. |
+| Stories 26-30 | `schedule-browser.spec.ts`, `rollover-browser.spec.ts`: windows, overlaps, deadlines, Missed, date navigation, saved past plans and future previews, recovery and reload. |
+| Stories 31-32 | Reliability rows above: safe stable retries, conflicts, retained failed input and second-session synchronization. |
+
+Browser workflows run at 1280px desktop and 390px mobile viewport with touch
+enabled where specified. Keyboard activation/menu movement and touch alternatives
+are exercised by `browser.spec.ts`, `refresh.spec.ts` and the new two-session test.
+These are Chromium emulations, not physical laptop/phone or cross-browser evidence.
+
+## Deferred scenarios and outstanding gates
+
+- Product deferrals: A15-A17 and A20-A22; habits/streak displays in A14 and
+  reminder/habit behavior in A18. No history browser/restoration, native widgets,
+  alarms or reminders were added.
+- Required ticket 11 live check: provision a disposable Supabase project, apply
+  all migrations, deploy the planner Edge Function, configure the owner and closed
+  registration, then run the documented `LIVE=1` suite with `TEST_EMAIL` and
+  `TEST_PASSWORD` (see README). Verify real Auth/PostgREST and independent sessions.
+  Extend the live check to competing rollover and Refresh as well as completion;
+  the existing live tests cover registration/owner capture and completion/Undo.
+  A skipped test is not passing release evidence.
+- Ticket 12 deployment scope: hosted Cron/Vault/HTTP execution, Cloudflare direct
+  route reloads, production persistence and real laptop/phone workflows remain
+  unverified. Do not declare the release usable from this local report.
+
+No application defect was demonstrated by the completed local acceptance checks.
+The added tests close evidence gaps; they do not remove the live release gates.
