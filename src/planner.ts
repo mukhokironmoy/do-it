@@ -17,6 +17,8 @@ export type Assignment = {
   origin: "manual" | "automatic";
   original_sequence: number | null;
   charged_block: string | null;
+  capacity_block: string | null;
+  capacity_released: boolean;
   block_id: string | null;
   disposition: "active" | "postponed" | "skipped";
   task: TaskDetails;
@@ -37,6 +39,17 @@ export type PlannerState = {
     assignments: Assignment[];
   };
 };
+export function manualPlacementAction(state: PlannerState, taskId: string) {
+  if (!state.plan || state.schedule.some((entry) => entry.task.id === taskId))
+    return null;
+  const assignment = state.plan.assignments.find((a) => a.task_id === taskId);
+  if (!assignment) return "add";
+  return assignment.block_id === null &&
+    assignment.disposition === "active" &&
+    !assignment.task.completion
+    ? "move"
+    : null;
+}
 export function newBlock(): Block {
   return {
     id: crypto.randomUUID(),

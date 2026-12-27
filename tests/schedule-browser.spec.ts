@@ -62,6 +62,30 @@ for (const width of [390, 1280]) {
           .fill("test-password");
         await click("Sign in");
         await navigate("Boards");
+        // Date-released assignments remain available for manual early selection.
+        for (const title of ["A1", "A2"]) {
+          await click(title);
+          await page.getByLabel("Deadline", { exact: true }).fill("2026-12-23");
+          await click("Save details");
+          await expect(page.getByRole("status")).toContainText("Saved");
+          await click("Close");
+        }
+        const early = page.getByLabel("Add A1 to today", { exact: true });
+        await expect(early).toBeEnabled();
+        await early.selectOption({ label: "Block 0" });
+        await navigate("Daily Tasks");
+        await page
+          .getByRole("combobox", {
+            name: "Add existing Task to Block 0",
+            exact: true,
+          })
+          .selectOption({ label: "A2 — A" });
+        await expect(
+          page
+            .getByRole("region", { name: "Block 0", exact: true })
+            .getByRole("button", { name: "A2", exact: true }),
+        ).toBeVisible();
+        await navigate("Boards");
         for (const [title, start, end] of [
           ["A1", "09:00", "11:00"],
           ["A2", "10:00", "12:00"],

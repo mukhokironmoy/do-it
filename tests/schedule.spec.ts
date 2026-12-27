@@ -404,3 +404,104 @@ test("only applicable times order the schedule, with due dates and stable identi
     await f.db.close();
   }
 });
+
+test("removing dates and Undo never restore an automatic assignment into spent capacity", async () => {
+  const f = await rotationFixture(["A"], [1]);
+  try {
+    const initial = await f.change({ action: "ensure" });
+    const taskId = initial.plan!.assignments[0].task_id;
+    const edit = async (deadline: string | null) => {
+      const task = (await f.db.rpc(
+        owner,
+        { id: taskId },
+        "task_details",
+      )) as TaskDetails;
+      await f.db.rpc(
+        owner,
+        { ...task, deadline, action: "edit", request_id: crypto.randomUUID() },
+        "change_task",
+      );
+    };
+    await edit("2026-12-23");
+    await edit(null);
+    let state = await f.change({ action: "refresh" });
+    expect(
+      state
+        .plan!.assignments.filter((a) => a.capacity_block)
+        .map((a) => a.task.title),
+    ).toEqual(["A1"]);
+    await edit("2026-12-23");
+    await f.change({ action: "refresh" });
+    const completion = await f.complete(taskId);
+    await f.undo(taskId, completion);
+    state = await f.call({ action: "read" });
+    expect(
+      state
+        .plan!.assignments.filter((a) => a.block_id)
+        .map((a) => a.task.title),
+    ).toEqual(["A2"]);
+    await edit(null);
+    state = await f.change({ action: "refresh" });
+    expect(
+      state
+        .plan!.assignments.filter((a) => a.block_id)
+        .map((a) => a.task.title),
+    ).toEqual(["A2"]);
+    // Explicit manual selection may exceed N, without charging a second slot.
+    await f.change({
+      action: "move",
+      task_id: taskId,
+      block_id: f.blocks[0].id,
+    });
+    await f.change({ action: "refresh" });
+    expect(
+      (await f.call({ action: "read" })).plan!.assignments.filter(
+        (a) => a.block_id,
+      ),
+    ).toHaveLength(2);
+    expect(
+      (await f.call({ action: "read" })).plan!.assignments.filter(
+        (a) => a.capacity_block,
+      ),
+    ).toHaveLength(1);
+  } finally {
+    await f.db.close();
+  }
+});
+
+test("manual early completion of date-released work does not advance Horizontal Rotation", async () => {
+  const f = await rotationFixture(["A", "B"], [1]);
+  try {
+    const state = await f.change({ action: "ensure" });
+    const task = state.plan!.assignments[0].task;
+    await f.db.rpc(
+      owner,
+      {
+        ...task,
+        deadline: "2026-12-23",
+        action: "edit",
+        request_id: crypto.randomUUID(),
+      },
+      "change_task",
+    );
+    expect(
+      (await f.change({ action: "refresh" }))
+        .plan!.assignments.filter((a) => a.block_id)
+        .map((a) => a.task.title),
+    ).toEqual(["A2"]);
+    await f.change({
+      action: "move",
+      task_id: task.id,
+      block_id: f.blocks[0].id,
+    });
+    await f.complete(task.id);
+    await f.db.setDate("2026-12-22");
+    expect(
+      (await f.call({ action: "ensure" })).plan!.assignments.map(
+        (a) => a.task.title,
+      ),
+    ).toEqual(["A2"]);
+  } finally {
+    await f.db.close();
+  }
+});

@@ -21,6 +21,7 @@ export type RotationSnapshot = {
     category: string;
     original_sequence: number;
     capacity_block: string | null;
+    capacity_released?: boolean;
   }[];
   daily_lists?: { id: string; category: string | null; allowance: number }[];
   recurring?: { id: string; parent_id: string; cycle: number }[];
@@ -64,7 +65,10 @@ export function selectRegular(snapshot: RotationSnapshot): Selection[] {
   }
   const existing = snapshot.assignments ?? [];
   for (const a of existing)
-    if (snapshot.lists.some((l) => l.id === a.source_list))
+    if (
+      !a.capacity_released &&
+      snapshot.lists.some((l) => l.id === a.source_list)
+    )
       cursors.set(a.category, { list: a.source_list, after: true });
   const sequence =
     Math.max(-1, ...existing.map((a) => a.original_sequence)) + 1;

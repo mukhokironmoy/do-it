@@ -1,4 +1,4 @@
-﻿# Do It
+# Do It
 
 Supports automatic Horizontal and Vertical Rotation, Daily Lists, saved Daily Plans, reusable Day Templates, Deadlines and Scheduled Commitments, Task capture, reusable colored labels, checklists, completion and immediate Undo from Boards or Daily Tasks.
 
@@ -81,7 +81,7 @@ Recurring completion and checklist edits supply the returned `occurrence_id` and
 
 Ordinary Task details accept a Deadline with optional due time, a Scheduled Commitment with date and complete start/end window, or both. Windows must end after they start. Clear the date to remove its times. Recurring definitions cannot carry these dates; converting dated work to Daily requires confirmation before dates are removed.
 
-Dated work stays outside automatic allocation. Select it manually from Boards or a Block to work early, or complete it directly. Relevant dated work appears once in the collapsible schedule above mobile Blocks and beside desktop Blocks, using the shared checklist gate and immediate Undo. A relevant schedule entry takes precedence over a saved manual Block placement; changing its dates restores that placement when it no longer belongs in the schedule. Adding dates to pending automatic work releases its current placement and capacity without refilling automatically or deleting its assignment history.
+Dated work stays outside automatic allocation. Select it manually from Boards or a Block to work early, or complete it directly. Relevant dated work appears once in the collapsible schedule above mobile Blocks and beside desktop Blocks, using the shared checklist gate and immediate Undo. A relevant schedule entry takes precedence over a saved manual Block placement; changing its dates restores that placement when it no longer belongs in the schedule. Adding dates to pending automatic work releases its current placement and capacity without refilling automatically or deleting its assignment history. Detached work remains selectable from either view. Removing dates only restores an automatic charge when capacity remains; explicit manual placement stays outside N and does not advance Horizontal Rotation.
 
 The schedule shows overlapping windows independently, timed entries chronologically, then date-only entries by descending priority, due date and stable identity. Only applicable times affect ordering. Overdue Deadlines stay visible until completion; a passed due time uses the owner's timezone. Unfinished past windows appear under Missed with their original window and any Deadline status. Missing a window alone does not make a Task overdue. Future date navigation previews dated work and template assignments without generating an ordinary plan.
 

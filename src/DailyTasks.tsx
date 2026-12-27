@@ -13,6 +13,7 @@ import {
 import {
   acceptsList,
   assignedTemplate,
+  manualPlacementAction,
   type Block,
   type PlannerState,
 } from "./planner";
@@ -235,7 +236,7 @@ export function DailyTasks({ items }: { items: Item[] }) {
                       const available = items.filter(
                         (i) =>
                           i.kind === "ordinary" &&
-                          !plan.assignments.some((a) => a.task_id === i.id) &&
+                          manualPlacementAction(state, i.id) !== null &&
                           acceptsList(
                             state,
                             block,
@@ -364,9 +365,13 @@ export function DailyTasks({ items }: { items: Item[] }) {
                                 value=""
                                 disabled={planner.mutation.isPending}
                                 onChange={(e) => {
-                                  if (e.target.value)
+                                  const action = manualPlacementAction(
+                                    state,
+                                    e.target.value,
+                                  );
+                                  if (e.target.value && action)
                                     change({
-                                      action: "add",
+                                      action,
                                       task_id: e.target.value,
                                       block_id: block.id,
                                     });

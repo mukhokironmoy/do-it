@@ -5,7 +5,7 @@ import { rpc, type Item, type TaskDetails } from "./api";
 import { TaskCard, UndoCompletion } from "./Task";
 import { Organization } from "./Organization";
 import { ListMapping, PlannerError, usePlanner } from "./PlannerSettings";
-import { acceptsList } from "./planner";
+import { acceptsList, manualPlacementAction } from "./planner";
 
 function subscribe(refresh: () => void) {
   window.addEventListener("draft-change", refresh);
@@ -333,14 +333,19 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                               value=""
                               disabled={
                                 planner.mutation.isPending ||
-                                planner.query.data.plan.assignments.some(
-                                  (a) => a.task_id === task.id,
+                                !manualPlacementAction(
+                                  planner.query.data,
+                                  task.id,
                                 )
                               }
                               onChange={(e) => {
-                                if (e.target.value)
+                                const action = manualPlacementAction(
+                                  planner.query.data!,
+                                  task.id,
+                                );
+                                if (e.target.value && action)
                                   planner.change({
-                                    action: "add",
+                                    action,
                                     task_id: task.id,
                                     block_id: e.target.value,
                                   });

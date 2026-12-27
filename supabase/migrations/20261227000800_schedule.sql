@@ -214,7 +214,7 @@ begin
   end if;
   return jsonb_build_object('revision',(select revision from private.planner_settings where owner_id=actor),
     'generated',p.generated,
-    'assignments',(select coalesce(jsonb_agg(jsonb_build_object('source_list',a.source_list,'category',a.category,'task_id',a.task_id,'recurrence',i.recurrence,'original_sequence',a.original_sequence,'capacity_block',a.capacity_block) order by a.original_sequence),'[]') from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id where a.owner_id=actor and a.plan_id=p.id and a.origin='automatic'),
+    'assignments',(select coalesce(jsonb_agg(jsonb_build_object('source_list',a.source_list,'category',a.category,'task_id',a.task_id,'recurrence',i.recurrence,'original_sequence',a.original_sequence,'capacity_block',a.capacity_block,'capacity_released',a.capacity_released) order by a.original_sequence),'[]') from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id where a.owner_id=actor and a.plan_id=p.id and a.origin='automatic'),
     'plan',to_jsonb(p)-'owner_id',
     'daily_lists',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'category',m.category,'allowance',i.allowance) order by i.position),'[]')
       from private.items i left join private.list_categories m on m.owner_id=i.owner_id and m.list_id=i.id where i.owner_id=actor and i.kind='regular' and i.list_type='daily'),
@@ -238,7 +238,7 @@ begin
       'completed',exists(select from private.completions c where c.owner_id=actor and c.assignment_id=a.id and not c.reversed),
       'local_date',d.local_date,'original_sequence',a.original_sequence) order by d.local_date desc,a.original_sequence),'[]')
       from private.assignments a join private.plans d on d.owner_id=a.owner_id and d.id=a.plan_id
-      where a.owner_id=actor and a.origin='automatic' and a.occurrence_id is null and d.local_date<today));
+      where a.owner_id=actor and a.origin='automatic' and a.occurrence_id is null and not a.capacity_released and d.local_date<today));
 end $$;
 -- One derived entry holds both date properties. Reading future dates never creates a plan.
 create function private.schedule(actor uuid, day date) returns jsonb
@@ -304,7 +304,7 @@ declare
   request uuid := (input->>'request_id')::uuid; receipt private.task_requests%rowtype;
   selected uuid; new_snapshot jsonb; plan private.plans%rowtype; assignment private.assignments%rowtype;
   task private.items%rowtype; current_list uuid; block uuid; target uuid; sibling uuid; ordered uuid[];
-  saved jsonb; day_key text;
+  saved jsonb; day_key text; restore_charge boolean;
 begin
   if not exists(select from private.owner where id=actor) then raise insufficient_privilege; end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text,0));
@@ -385,15 +385,21 @@ begin
     -- while explicit refresh releases the charge of work that lost eligibility.
     -- Completed and explicitly postponed assignments remain historical facts.
     for assignment in select a.* from private.assignments a join private.items i on i.owner_id=a.owner_id and i.id=a.task_id
-      where a.owner_id=actor and a.plan_id=plan.id and a.disposition='active' and i.completion_id is null and i.recurrence is distinct from 'mandatory' and (a.origin='manual' or (i.deadline is null and i.scheduled_date is null)) order by a.position loop
+      where a.owner_id=actor and a.plan_id=plan.id and a.disposition='active' and i.completion_id is null and i.recurrence is distinct from 'mandatory' and (a.origin='manual' or (a.capacity_released and a.block_id is not null) or (i.deadline is null and i.scheduled_date is null)) order by a.position loop
+      restore_charge:=assignment.origin='automatic' and assignment.capacity_released and assignment.block_id is null;
       select parent_id into current_list from private.items where owner_id=actor and id=assignment.task_id;
       if not private.block_accepts(actor,plan.snapshot,assignment.block_id,current_list) then
         select (b->>'id')::uuid into block from jsonb_array_elements(plan.snapshot->'blocks') b
-          where private.block_accepts(actor,plan.snapshot,(b->>'id')::uuid,current_list) limit 1;
+          where private.block_accepts(actor,plan.snapshot,(b->>'id')::uuid,current_list)
+            and (not restore_charge or (b->>'n')::integer>(select count(*) from private.assignments occupied
+              where occupied.owner_id=actor and occupied.plan_id=plan.id and occupied.capacity_block=(b->>'id')::uuid)) limit 1;
+        -- Released work can only reclaim unused automatic capacity. A manual
+        -- move remains an extra without reviving the original capacity charge.
+        if block is null and restore_charge then continue; end if;
         update private.assignments set block_id=block,disposition=case when block is null then 'postponed' else 'active' end,
-          capacity_block=case when origin='automatic' and new_snapshot is null then block else capacity_block end,
-          capacity_released=case when origin='automatic' and new_snapshot is null then block is null else capacity_released end,
-          capacity_category=case when origin='automatic' and new_snapshot is null and block is not null then
+          capacity_block=case when origin='automatic' and (restore_charge or (new_snapshot is null and not assignment.capacity_released)) then block else capacity_block end,
+          capacity_released=case when origin='automatic' and (restore_charge or (new_snapshot is null and not assignment.capacity_released)) then block is null else capacity_released end,
+          capacity_category=case when origin='automatic' and (restore_charge or (new_snapshot is null and not assignment.capacity_released)) and block is not null then
             (select (b->>'category')::uuid from jsonb_array_elements(plan.snapshot->'blocks') b where (b->>'id')::uuid=block)
             else capacity_category end
           where owner_id=actor and id=assignment.id;
@@ -441,3 +447,26 @@ begin
   return saved;
 end $$;
 
+
+create or replace function private.restore_undone_placement() returns trigger
+language plpgsql set search_path='' as $$
+declare saved record; destination uuid;
+begin
+  for saved in select a.id,a.block_id,a.capacity_released,p.snapshot from private.assignments a
+    join private.plans p on p.owner_id=a.owner_id and p.id=a.plan_id
+    join private.owner o on o.id=a.owner_id
+    where a.owner_id=new.owner_id and a.task_id=new.id and a.disposition='active'
+      and p.local_date=(current_timestamp at time zone o.timezone)::date loop
+    -- A direct completion of detached dated work must not allocate it on Undo.
+    if saved.capacity_released and saved.block_id is null then continue; end if;
+    if not private.block_accepts(new.owner_id,saved.snapshot,saved.block_id,new.parent_id) then
+      select (b->>'id')::uuid into destination from jsonb_array_elements(saved.snapshot->'blocks') b
+        where private.block_accepts(new.owner_id,saved.snapshot,(b->>'id')::uuid,new.parent_id) limit 1;
+      update private.assignments set block_id=destination,
+        disposition=case when destination is null then 'postponed' else 'active' end
+        where owner_id=new.owner_id and id=saved.id;
+      update private.planner_settings set revision=revision+1 where owner_id=new.owner_id;
+    end if;
+  end loop;
+  return new;
+end $$;
