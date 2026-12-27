@@ -30,7 +30,7 @@ grant usage on schema auth to authenticated;`);
       ]);
       const result = name
         ? await tx.query(
-            `select ${["task_details", "change_task", "organize", "planner"].includes(name) ? name : "change_task"}($1) as data`,
+            `select ${["task_details", "change_task", "organize", "planner", "manage_data"].includes(name) ? name : "change_task"}($1) as data`,
             [args],
           )
         : args
@@ -84,6 +84,20 @@ grant usage on schema auth to authenticated;`);
   };
   return {
     close: () => db.close(),
+    failDeletion: async (enabled: boolean) => {
+      // Inject a storage failure after the deletion RPC has removed dependent
+      // history, so API reads can verify the entire transaction rolled back.
+      await db.exec(
+        enabled
+          ? `
+        create function private.test_delete_failure() returns trigger language plpgsql as $$
+        begin raise exception 'Injected storage failure'; end $$;
+        create trigger test_delete_failure before delete on private.items
+        for each row execute function private.test_delete_failure();
+      `
+          : `drop trigger test_delete_failure on private.items; drop function private.test_delete_failure();`,
+      );
+    },
     rotation,
     beforePlanningCommit: (callback: () => Promise<void>) => {
       interleave = callback;

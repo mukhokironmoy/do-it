@@ -17,5 +17,7 @@
 
 | [08: Deadlines and Schedule for Today](issues/08-schedule.md) | resolved | Dated work, local date/time boundaries, schedule precedence, overlaps, Missed, completion/Undo and desktop/touch previews verified. Live Supabase verification needs configuration. |
 
-Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 08.
+| [09: Safe deletion and cross-type task management](issues/09-safe-data-management.md) | resolved | Atomic cascade previews/confirmation, rollback/retry/ownership, conversion history and desktop/touch cancellation verified. Full suite: 69 passed, two live tests skipped; live Supabase contention requires configuration. |
+
+Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 09.
 

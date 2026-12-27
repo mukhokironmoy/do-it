@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item } from "./api";
+import { DeleteItem } from "./DeleteItem";
 
 export function Organization({ item, items }: { item: Item; items: Item[] }) {
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
@@ -22,6 +25,23 @@ export function Organization({ item, items }: { item: Item; items: Item[] }) {
           close={() => {
             setOpen(false);
             trigger.current?.focus();
+          }}
+        />
+      )}
+      <button
+        ref={deleteTrigger}
+        className="secondary"
+        aria-label={"Delete " + item.title}
+        onClick={() => setDeleting(true)}
+      >
+        Delete
+      </button>
+      {deleting && (
+        <DeleteItem
+          item={item}
+          close={() => {
+            setDeleting(false);
+            deleteTrigger.current?.focus();
           }}
         />
       )}
@@ -125,7 +145,36 @@ function Editor({
           if (
             losesDates &&
             !window.confirm(
-              "Moving to Daily removes Deadlines and Scheduled Commitments. Continue?",
+              "Moving to Daily removes these dates:\n" +
+                (item.kind === "ordinary"
+                  ? [item]
+                  : items.filter((i) => i.parent_id === item.id)
+                )
+                  .filter((i) => i.deadline || i.scheduled_date)
+                  .map(
+                    (i) =>
+                      i.title +
+                      ": " +
+                      [
+                        i.deadline
+                          ? "Deadline " +
+                            i.deadline +
+                            (i.due_time ? " " + i.due_time : "")
+                          : "",
+                        i.scheduled_date
+                          ? "Scheduled Commitment " +
+                            i.scheduled_date +
+                            " " +
+                            i.scheduled_start +
+                            "–" +
+                            i.scheduled_end
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join("; "),
+                  )
+                  .join("\n") +
+                "\nConvert to rotational Tasks and continue?",
             )
           )
             return;
