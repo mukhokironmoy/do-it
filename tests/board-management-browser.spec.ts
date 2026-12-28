@@ -73,6 +73,9 @@ for (const width of [390, 1280])
         .selectOption({ label: "Home" });
       await click("Save organization");
       await expect(settings).toHaveCount(0);
+      await expect(
+        page.getByRole("heading", { name: "Boards", exact: true }),
+      ).toBeFocused();
       await click("Home");
       await page.reload();
       await expect(

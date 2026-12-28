@@ -115,7 +115,11 @@ function Editor({
         client.invalidateQueries({ queryKey: ["planner"] }),
       ]);
       dismiss();
-      if (item.kind === "ordinary" && input.parent !== item.parent_id) {
+      if (
+        item.kind !== "board" &&
+        input.parent !== undefined &&
+        input.parent !== item.parent_id
+      ) {
         const destination = document.getElementById(String(input.parent));
         (destination ?? document.getElementById("boards-heading"))?.focus();
       }
@@ -135,6 +139,13 @@ function Editor({
   const peers = items.filter(
     (i) =>
       i.kind === item.kind && i.parent_id === destination && i.id !== item.id,
+  );
+  const listOrder = items.filter(
+    (candidate) =>
+      candidate.kind === "regular" && candidate.parent_id === destination,
+  );
+  const listIndex = listOrder.findIndex(
+    (candidate) => candidate.id === item.id,
   );
   return (
     <dialog
@@ -385,6 +396,30 @@ function Editor({
               ))}
             </select>
           </label>
+          {item.kind === "regular" && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={listIndex <= 0}
+                onClick={() => {
+                  setBefore(listOrder[listIndex - 1].id);
+                  setPositioned(true);
+                }}
+              >
+                Move left
+              </button>
+              <button
+                type="button"
+                disabled={listIndex < 0 || listIndex >= listOrder.length - 1}
+                onClick={() => {
+                  setBefore(listOrder[listIndex + 2]?.id ?? "");
+                  setPositioned(true);
+                }}
+              >
+                Move right
+              </button>
+            </div>
+          )}
           <button
             type="button"
             disabled={!peers.length}

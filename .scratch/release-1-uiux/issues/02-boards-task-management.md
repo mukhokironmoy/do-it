@@ -45,7 +45,7 @@ Implementation is complete; final validation and the implement skill's post-comm
 - Centered 760px desktop editor and full-screen mobile editor, with source/category/occurrence context, main content and expandable properties. Long titles wrap and subtasks retain accessible checkboxes. Header completion and close controls and save feedback remain reachable.
 - Coalesced valid autosave serializes writes, preserves immutable in-flight input and stable retry IDs, advances confirmed revisions/occurrences and retains newer input. Invalid titles/windows do not save. Refetch does not replace a draft. Conflict recovery requires an explicit overwrite decision or saved-details reload. Close/Escape waits safely; account-scoped session drafts recover navigation/reload failures. Existing slow/failed view-reload completion ordering remains protected.
 - Separate completion notices begin five seconds at confirmed completion and target exact completion IDs. Shared feedback survives route changes. Pending/failed Undo is retained beyond expiry and through reload with its original request ID. Completed recurring definitions remain in a collapsible section, reflecting API-provided today/cycle state.
-- Thirteen new browser acceptance tests use the existing migrated database transport. Existing tests were adjusted for menus/settings and description indicators while retaining persistence, security and planning assertions. No ticket 03 layout/planner work or production deployment was started.
+- Fourteen new browser acceptance tests use the existing migrated database transport. Existing tests were adjusted for menus/settings and description indicators while retaining persistence, security and planning assertions. No ticket 03 layout/planner work or production deployment was started.
 
 ### Acceptance evidence
 
@@ -63,3 +63,18 @@ Implementation is complete; final validation and the implement skill's post-comm
 Task duplication remains omitted under D10 until the owner approves a narrow atomic operation. List duplication is not exposed. This follows the milestone's safe baseline and is not a fake or partial-write action. Existing deletion cascade, automatic charge/sequence, N/allowance, reconciliation, rollover and ownership contracts are unchanged.
 
 Two hosted Supabase tests need live credentials and remain skipped locally. No physical-device or production-deployment verification is claimed. These remain separate integrated/deployment gates; they do not authorize starting another ticket.
+
+### Initial code review and fixes
+
+Review of implementation commit `2e8f09a` against fixed point `f30e7d139c8997dbb75c090e14b6ae50f3659779` ran Standards and Spec in separate fresh agents.
+
+#### Standards
+
+- P2: moving a List between Boards removed its settings trigger without a meaningful focus destination (UI/UX sections 3.5 and 12.3). Reproduced by a failing browser assertion at 390/1280px. Extended the existing destination/Boards-heading fallback to List moves; both checks now pass. No material judgement-call smells were reported.
+
+#### Spec
+
+- P2: List drag reordering was missing (UI/UX section 5.2). Added shared pointer drag handling for Lists and tasks, persisted List insertion/end targets, cancellation and explicit left/right settings alternatives using the existing organization RPC.
+- P3: editor checklist progress was missing (UI/UX section 6.2). Added a current-draft checked/total count; the browser check failed before this change and now verifies 0/2, 1/2 and 2/2 without automatic parent completion.
+
+Focused verification after fixes: typecheck/lint passed; nine Board/editor/menu/task-drag/List-drag/organization browser checks passed. Full regression and final reviewer confirmation remain pending before resolution.

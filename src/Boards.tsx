@@ -9,6 +9,7 @@ import { ListMapping, PlannerError, usePlanner } from "./PlannerSettings";
 import { Capture } from "./Capture";
 import { usePresentation } from "./preferences";
 import { acceptsList, manualPlacementAction } from "./planner";
+import { DragHandle } from "./DragHandle";
 
 export function Boards({ items, user }: { items: Item[]; user: string }) {
   const planner = usePlanner(undefined, true);
@@ -208,9 +209,24 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                   key={list.id}
                   aria-labelledby={list.id}
                   className="panel board-list"
+                  data-drop-list-before={list.id}
                   style={{ width: preferences.listWidths[list.id] ?? 280 }}
                 >
                   <header className="list-heading">
+                    <DragHandle
+                      label={"Drag List " + list.title}
+                      selector="[data-drop-list-before]"
+                      disabled={movement.isPending || movement.isError}
+                      drop={(target) => {
+                        if (target.dataset.dropListBefore !== list.id)
+                          movement.mutate({
+                            id: list.id,
+                            revision: list.revision,
+                            request_id: crypto.randomUUID(),
+                            before: target.dataset.dropListBefore || null,
+                          });
+                      }}
+                    />
                     <h2 tabIndex={-1} id={list.id}>
                       {list.title}
                     </h2>
@@ -347,46 +363,12 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                             data-drop-before={task.id}
                             className="board-task"
                           >
-                            <button
-                              className="secondary touch-none"
-                              aria-label={"Drag " + task.title}
+                            <DragHandle
+                              label={"Drag " + task.title}
+                              selector="[data-drop-list]"
                               disabled={movement.isPending || movement.isError}
-                              onPointerDown={(e) => {
-                                e.currentTarget.setPointerCapture(e.pointerId);
-                              }}
-                              onPointerMove={(e) => {
-                                if (
-                                  !e.currentTarget.hasPointerCapture(
-                                    e.pointerId,
-                                  )
-                                )
-                                  return;
-                                const bounds = e.currentTarget
-                                  .closest(".queue-workspace")
-                                  ?.getBoundingClientRect();
-                                if (bounds)
-                                  e.currentTarget
-                                    .closest(".queue-workspace")
-                                    ?.scrollBy({
-                                      left:
-                                        e.clientX > bounds.right - 50
-                                          ? 20
-                                          : e.clientX < bounds.left + 50
-                                            ? -20
-                                            : 0,
-                                    });
-                                if (e.clientY > window.innerHeight - 60)
-                                  window.scrollBy(0, 20);
-                                if (e.clientY < 60) window.scrollBy(0, -20);
-                              }}
-                              onPointerUp={(e) => {
-                                const target = document
-                                  .elementFromPoint(e.clientX, e.clientY)
-                                  ?.closest<HTMLElement>("[data-drop-list]");
-                                if (
-                                  !target ||
-                                  target.dataset.dropBefore === task.id
-                                )
+                              drop={(target) => {
+                                if (target.dataset.dropBefore === task.id)
                                   return;
                                 const losesRecurrence =
                                   !!task.recurrence &&
@@ -431,9 +413,7 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                                   confirm_date_loss: losesDates,
                                 });
                               }}
-                            >
-                              Drag
-                            </button>
+                            />
                             <TaskCard
                               task={task}
                               complete={complete}
@@ -544,6 +524,9 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
                   />
                 </section>
               ))}
+              <div data-drop-list-before="" className="list-drop-end">
+                Drop List at end
+              </div>
             </div>
           </>
         )}

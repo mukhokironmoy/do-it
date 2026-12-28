@@ -354,6 +354,10 @@ function Editor({
                 />
               </label>
               <h3>Checklist</h3>
+              <p className="muted">
+                {draft.checklist.filter((check) => check.checked).length}/
+                {draft.checklist.length} subtasks complete
+              </p>
               {draft.checklist.map((c) => (
                 <div className="subtask-row" key={c.id}>
                   <label className="subtask-check">

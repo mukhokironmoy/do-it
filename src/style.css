@@ -898,3 +898,27 @@ section.panel {
     min-height: 44px;
   }
 }
+
+.list-heading > .drag-handle {
+  padding: 4px;
+  font-size: 11px;
+}
+.list-drop-end {
+  flex: none;
+  width: 120px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+[data-drop-active="true"] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
