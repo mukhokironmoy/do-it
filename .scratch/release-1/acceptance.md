@@ -249,6 +249,10 @@ asserted. The tests do not delete data, alter templates or change the owner cloc
 They execute explicit Refresh, which may fill legitimate vacancies as in the app.
 The current day must contain assignments, as prepared in Phases 8–10, so the
 duplicate/order assertions cannot pass solely on an empty plan.
+Review strengthened the duplicate-request assertions to compare full concurrent
+and replay responses. Revision advancement is compared with one preceding stable
+Refresh through the public API, detecting double application without hardcoding
+internal revision increments.
 
 Local focused result: 3 passed, including the populated-day precondition. Full
 local suite: 86 passed, 2 live tests skipped, 0 failed (2.6 minutes). Typecheck and

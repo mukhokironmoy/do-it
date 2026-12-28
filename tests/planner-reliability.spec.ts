@@ -102,20 +102,31 @@ test("concurrent Refresh retries preserve the saved plan and reuse their receipt
     revision: current.revision,
     request_id: crypto.randomUUID(),
   });
-  const input = {
+  // A single Refresh of the stable day is the observable reference for how
+  // much the opaque revision advances; don't couple this test to SQL counters.
+  const single = await sessions[0]({
     action: "refresh",
     revision: stable.revision,
+    request_id: crypto.randomUUID(),
+  });
+  expect(single.plan).toEqual(stable.plan);
+  const singleAdvance = single.revision - stable.revision;
+  const input = {
+    action: "refresh",
+    revision: single.revision,
     request_id: crypto.randomUUID(),
   };
   const refreshed = await Promise.all(sessions.map((call) => call(input)));
   for (const state of refreshed) {
     expectUniqueAssignments(state);
     expect(state.plan).toEqual(stable.plan);
+    expect(state).toEqual(refreshed[0]);
+    expect(state.revision - single.revision).toBe(singleAdvance);
   }
   const saved = await sessions[0]({ action: "read" });
   // Treat an already committed response as lost and replay the exact request.
   const replay = await sessions[1](input);
-  expect(replay.plan).toEqual(saved.plan);
+  expect(replay).toEqual(refreshed[0]);
   expect(await sessions[0]({ action: "read" })).toEqual(saved);
 });
 
