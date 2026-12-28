@@ -124,6 +124,7 @@ test("concurrent Refresh retries preserve the saved plan and reuse their receipt
     expect(state.revision - single.revision).toBe(singleAdvance);
   }
   const saved = await sessions[0]({ action: "read" });
+  expect(saved).toEqual(refreshed[0]);
   // Treat an already committed response as lost and replay the exact request.
   const replay = await sessions[1](input);
   expect(replay).toEqual(refreshed[0]);
