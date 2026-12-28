@@ -6,7 +6,7 @@
 
 **Status:** ready-for-human
 
-- [ ] Apply migrations to a clean database. Pass type checks, lint, production build, authenticated API tests and browser suites. Record commands and outcomes.
+- [x] Apply migrations to a clean database. Pass type checks, lint, production build, authenticated API tests and browser suites. Record commands and outcomes.
 - [x] Map evidence to A01–A14, A18–A19 and A23–A26 plus the five rotation examples. Limit A14 and A18 to Release 1 stored facts and cascades. Record deferred scenarios separately.
 - [ ] Verify owner isolation, conflicting edits, transaction failure, lost responses, concurrent rollover, refresh and completion. Confirm a second session sees changes on focus or reconnect without reshuffling.
 - [x] Run the capture-to-checklist workflow at desktop and mobile sizes, including keyboard and touch alternatives, failed-save recovery, Undo, template changes, postponement and reload.
@@ -20,15 +20,16 @@ Added explicit A14 two-date completion evidence and independent browser-context
 focus/reconnect coverage at 390px touch and 1280px keyboard, including saved order,
 completion, exact Undo and reload without reallocation.
 
-Typecheck, lint and production build passed. Latest full suite: 83 passed, 2 live tests
+Typecheck, lint and production build passed. Latest full suite: 86 passed, 2 live tests
 skipped, 0 failed. All ten migrations applied to clean local test databases.
 
 The release remains blocked. The owner has now provisioned a disposable live
-Supabase project and reports both live API tests passing, including independent
-completion sessions. Live browser checks need rerunning after the test and save-flow fixes
-described in the acceptance report. Independent rollover/Refresh contention still
-needs live verification. The first and third criteria remain open until the
-remaining checks pass.
+Supabase project and reports all four live API/browser tests passing after the
+test and save-flow fixes, including independent completion sessions.
+Independent ensure-today/Refresh contention still needs the Phase 11 live run.
+Controlled midnight recovery is covered locally; hosted scheduling is ticket 12.
+The third criterion remains open until the remaining
+checks pass.
 Physical-device and production verification belong to ticket 12, which remains
 blocked by this ticket and was not started.
 
@@ -55,3 +56,16 @@ blocked by this ticket and was not started.
   propagate refetch errors, preserve the stable save request through recovery and
   clear prior Saved state on every save. Regression checks HTTP 503 recovery,
   unchanged repeat saves, exact request replay and subsequent completion/Undo.
+- 2026-12-28: Phase 7 owner-reported rerun passed all four live tests (1.1 minutes):
+  desktop/mobile browser capture and completion, closed registration/owner access,
+  and independent-session completion/Undo. First criterion checked. Continuing
+  guided live planner verification; ticket 12 remains blocked.
+- 2026-12-28: Owner confirms Phases 8–10 live manual checks: automatic planning,
+  postponement/capacity, completion/Undo, reload and independent browser-session
+  focus synchronization with manual order preserved. Preparing three live planner
+  contention checks for Phase 11. Current-date live contention is distinguished
+  from controlled local midnight recovery and ticket 12 hosted Cron verification.
+- 2026-12-28: Added `tests/planner-reliability.spec.ts` with three shared local/live
+  API cases for concurrent launches, duplicate Refresh replay and stale competing
+  Refresh recovery. Focused 3 passed; full local 86 passed, 2 live tests skipped;
+  typecheck/lint passed. Prepared one Phase 11 live command for the owner.

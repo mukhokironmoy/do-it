@@ -23,7 +23,7 @@ Use `npm.cmd`/`npx.cmd` because PowerShell blocks the `npm.ps1` wrapper.
 | `npx.cmd playwright test tests/release-acceptance.spec.ts --workers=1` | 3 passed: two dated recurring completions; two isolated browser sessions at 390px touch and 1280px keyboard. |
 | `npm.cmd test -- --workers=2` | 79 passed, 2 live tests skipped, 0 failed (2.2 minutes). Includes all API and browser suites. |
 | Clean database migration | Each `database()` fixture creates an empty PGlite PostgreSQL database, installs Auth role/function scaffolding, then applies all ten SQL migrations in filename order. Tests execute application RPCs under anonymous, owner and foreign roles. Passed in the focused and full runs. |
-| Live Supabase suite | Initial run skipped both live tests. Follow-up: owner reports both live API tests passed; live browser tests need rerunning after test fixes below. |
+| Live Supabase suite | Initial run skipped both live tests. Latest owner-reported Phase 7 rerun: all 4 targeted live API/browser tests passed (1.1 minutes), including both browser sizes after the fixes below. |
 
 The browser adapter emulates Auth and HTTP, forwarding application operations to
 the migrated database. It does not emulate application SQL. PGlite serializes
@@ -190,4 +190,69 @@ reload. Both the suppressed-error case and stale Saved indicator were observed
 failing before their fixes. Updated recovery suite: 4 passed. Final full local
 suite: 83 passed, 2 live tests skipped, 0 failed (2.3 minutes). Typecheck, lint and
 production build passed again after the recovery fixes. The live rerun remains
-pending; the release is still blocked.
+pending at that point; the release remained blocked.
+
+### Phase 7 live rerun: all four tests passed
+
+Owner reports the rerun of
+`npx.cmd playwright test tests/live.spec.ts tests/browser.spec.ts --workers=1`
+passed all four tests in 1.1 minutes: mobile browser 33.1 seconds, desktop browser
+26.1 seconds, owner/registration API 1.5 seconds and independent completion/Undo
+API 2.8 seconds. This confirms the fixed save/completion path in the live browser
+workflows. These are owner-run results, not agent-executed live tests.
+
+The migration/typecheck/lint/build/API/browser gate is satisfied by the recorded
+local and live evidence. Guided live planner workflows and independent
+rollover/Refresh contention checks remain outstanding, so ticket 11 stays open
+and ticket 12 stays blocked.
+
+### Phase 8 live manual planner workflow
+
+Owner confirms the guided workflow passed: capture four ordinary Tasks in a new
+Planning queue, map it to a category, create an Acceptance Day template with one
+N=3 Planning Block, apply it to today and observe the first three Tasks once each.
+The same three assignments survive reload and navigation; the fourth remains on
+Boards without automatic allocation. This is owner-reported manual evidence.
+
+### Phase 9 live postponement, capacity and Undo
+
+Owner confirms postponing Plan task 1 moves it to Postponed until Tomorrow and
+leaves only Plan tasks 2 and 3 active. Two explicit Refresh operations do not fill
+the spent slot with Plan task 4. Completing Plan task 2 leaves only Plan task 3;
+immediate Undo restores Plan tasks 2 and 3 while preserving the postponement.
+Reload and Board navigation retain these facts and all four incomplete Tasks.
+This is owner-reported live manual evidence.
+
+### Phase 10 live independent browser sessions
+
+Owner confirms normal and private browser sessions stayed consistent on focus
+without explicit Refresh/Synchronize. Adding Plan task 4 manually and moving it
+between Plan tasks 2 and 3 appeared in the other session in the same order.
+Completion from the second session removed it in the first; exact Undo restored
+the same order in both, and reload retained it. Plan task 1 remained postponed.
+This is owner-reported live manual evidence using separate Auth sessions on one
+computer, not a physical two-device check.
+
+### Phase 11 planner contention coverage prepared
+
+`tests/planner-reliability.spec.ts` runs through the authenticated planner API
+using two independent Supabase clients in live mode. In local mode the same
+assertions use isolated migrated PostgreSQL and the shared planning orchestration;
+local connections remain serialized by PGlite.
+
+The three cases verify simultaneous ensure-today launches converge without
+reallocating a saved plan, duplicate concurrent Refresh requests and later replay
+preserve assignments without another revision change, and distinct competing
+Refresh requests reject one stale revision and recover after a fresh read.
+An initial Refresh reconciles genuine vacancies before retry invariants are
+asserted. The tests do not delete data, alter templates or change the owner clock.
+They execute explicit Refresh, which may fill legitimate vacancies as in the app.
+The current day must contain assignments, as prepared in Phases 8–10, so the
+duplicate/order assertions cannot pass solely on an empty plan.
+
+Local focused result: 3 passed, including the populated-day precondition. Full
+local suite: 86 passed, 2 live tests skipped, 0 failed (2.6 minutes). Typecheck and
+lint passed. Live execution is pending. Live contention exercises the shared ensure-today operation on the
+current date; fresh-plan creation, controlled midnight/gap recovery and trusted
+scheduler interleavings remain covered by local `rollover.spec.ts`. Actual hosted
+Cron/Vault/HTTP scheduling and physical-device verification remain ticket 12 work.

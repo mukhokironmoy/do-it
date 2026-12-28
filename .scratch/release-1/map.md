@@ -21,7 +21,7 @@
 
 | [10: Midnight rollover and downtime recovery](issues/10-rollover-recovery.md) | resolved | Shared recovery, mandatory misses/skips, gap preservation, trusted scheduling, midnight interleaving and desktop/touch history/future navigation verified. Hosted Cron and live contention require configured Supabase. |
 
-| [11: Cross-device reliability and Release 1 acceptance](issues/11-release-acceptance.md) | ready-for-human | Local typecheck, lint, build and 83 tests pass; 2 live tests skipped locally. Owner reports live API and mobile browser passes. Save/completion race and failed-sync recovery fixed with latency/retry regressions; live browser rerun and rollover/Refresh contention remain outstanding. Evidence in [acceptance.md](acceptance.md). Release blocked. |
+| [11: Cross-device reliability and Release 1 acceptance](issues/11-release-acceptance.md) | ready-for-human | Local typecheck, lint, build and 86 tests pass; owner reports all 4 live API/browser tests and manual Phases 8–10 passing. Phase 11's three ensure-today/Refresh contention tests are ready for live execution. Evidence in [acceptance.md](acceptance.md). Release blocked pending that run. |
 
 Remaining work and dependencies are recorded in the other files under `issues/`. Stopped after ticket 11; ticket 12 remains blocked.
 
