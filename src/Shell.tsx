@@ -21,7 +21,10 @@ export function Drawer({
     dialog.showModal();
     return () => {
       dialog.close();
-      previous?.focus();
+      // Restore after React removes inert from the background in this commit.
+      queueMicrotask(() => {
+        if (previous?.isConnected) previous.focus();
+      });
     };
   }, []);
   return (
@@ -49,7 +52,7 @@ export function Drawer({
     >
       <div className="drawer-heading">
         <h2>{title}</h2>
-        <button className="secondary" onClick={close} autoFocus>
+        <button className="secondary" onClick={close}>
           Close navigation
         </button>
       </div>
@@ -79,8 +82,9 @@ export function ApplicationShell({
   const settings = location.pathname === "/settings";
   const boardsPage = location.pathname === "/boards";
   const boards = items.filter((item) => item.kind === "board");
+  const requestedBoard = new URLSearchParams(location.search).get("board");
   const selected =
-    new URLSearchParams(location.search).get("board") ?? boards[0]?.id;
+    boards.find((board) => board.id === requestedBoard)?.id ?? boards[0]?.id;
   const page = settings ? "Settings" : boardsPage ? "Boards" : "Daily Tasks";
   function navigation(drawer = false) {
     return (

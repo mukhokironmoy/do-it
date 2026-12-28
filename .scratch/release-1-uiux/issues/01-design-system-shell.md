@@ -4,7 +4,7 @@
 
 **Blocked by:** none within this effort; [Release 1 ticket 11](../../release-1/issues/11-release-acceptance.md) (resolved)
 
-**Status:** claimed
+**Status:** needs-info
 
 ## What to build
 
@@ -32,3 +32,35 @@ Use [spec](../spec.md), [UI/UX §§3–4, 12](../../../docs/UI-UX.md) and [proto
 - Implemented sidebar/board-ID shortcuts/New Board focus, tablet rail, mobile bottom navigation and native left drawer, appearance Settings, validated versioned owner/device-local preferences and local Inter assets extracted from the supplied prototype. Existing auth, QueryClient, server APIs and planning logic retained. No subsequent ticket or deployment started.
 - Typecheck, lint and production build pass. Build reports bundle-size and dependency `use client` directive warnings. Targeted capture/completion and Daily List browser regressions pass at 390/1280 (4 tests). Initial mobile regressions exposed duplicate accessible navigation during drawer activation; fixed with pre-paint modal activation and explicit inert/ARIA-hidden background. Mobile sign-out regression now opens More.
 - Validation still in progress: full final regression and implement-skill two-axis code review. New Playwright shell/preference/focus tests await confirmation of the public browser seam requested under the TDD skill. In-app Browser setup returned “No browser is available”; runtime discovery returned no browsers, so interactive visual checks/screenshots are not yet verified. Do not interpret this ticket as accepted until remaining evidence is recorded.
+
+## Answer
+
+Implementation committed as `4e9e65a`; review fixes and this evidence are committed on top. Ticket remains **needs-info**, not resolved; 02 remains blocked by 01. No production deployment or subsequent ticket work occurred. After review fixes, typecheck and lint passed again; `npm.cmd test -- tests/browser.spec.ts tests/data-management-browser.spec.ts` passed all 4 desktop/touch workflows. Standards follow-up review found no concerns with the fixes.
+
+### Validation
+
+| Acceptance check | Actual evidence / remaining gap |
+| --- | --- |
+| Responsive shell, navigation, active state and overflow | Existing Chromium browser workflows pass at 390×800 and 1280×800, including body-width checks. Sidebar, tablet rail and internal workspace scroll implemented. 1440×900, tablet, exact 390×844, expanded/collapsed visual review and assistive-label checks remain unverified. |
+| Themes, accents, persistence, System and invalid storage | Versioned owner-local storage validates theme/accent/booleans, clamps list/overview widths and handles malformed/unavailable storage. Preferences apply before workspace paint; System listens to scheme changes. Settings exposes only implemented appearance options. Dedicated browser checks of reload, OS changes, invalid data, contrast/focus and storage failures remain pending; implementation alone is not evidence of passing them. |
+| Board shortcuts, route reload, auth and saved today | Existing complete regression covers Board selection/reload, sign-in/out, anonymous/foreign access, saved plans and rollover. Shortcut links use existing board IDs and query routes. Review fixed invalid/deleted board-ID fallback to match the displayed Board. Dedicated shortcut/New Board checks remain pending. |
+| Modal keyboard/touch/focus behavior | Existing touch/keyboard task and organization workflows pass; mobile regression opens navigation and uses More for sign-out. Native modal drawer has Escape/backdrop/Close dismissal, inert background, first-control focus and deferred return focus. New drawer focus-cycle/Escape/return and mutually-exclusive-overlay checks remain pending. No new context menu or resizer is exposed; page-specific consumers belong to 02/03. |
+| Commands, screenshots and remaining gaps | Fresh baseline and final full suite both **86 passed, 2 skipped** (`npm.cmd test`, 88 discovered). Two skips are credential-dependent live Supabase tests. `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run build` pass. Build warns about bundle size and dependency `use client` directives. Targeted capture/completion and Daily List regression: **4 passed**. Additional affected regression after review fixes recorded below. Screenshots and actual multi-theme visual review unavailable through connected Browser (setup unavailable; discovery empty). |
+
+### Code review
+
+Reviewed all session commits against baseline `a214c04726696ec8914ed35171388dcf8595122e` using the implement skill's parallel Standards/Spec review.
+
+#### Standards
+
+No documented-standard violations or material smell-baseline findings. Reviewer noted the cross-axis board active-state fallback edge case; fixed. Drawer focus return also deferred until the background is interactive again.
+
+#### Spec
+
+No confirmed implementation defects or unrequested scope. Two verification findings remain: dedicated shell/preferences/focus coverage and representative visual/screenshots evidence. Existing regression passing does not establish those acceptance checks.
+
+### Remaining blockers and continuation boundary
+
+- The TDD skill at `.agents/skills/tdd/SKILL.md` states: “Test only at pre-agreed seams” and “No test is written at an unconfirmed seam.” The proposed existing Playwright browser seam (navigation, local appearance persistence and overlay focus; database/planning contracts remain in existing regressions) was sent for confirmation and has no answer yet. No new test was written at that unconfirmed seam. Existing regression assertions were preserved; only the deliberately moved mobile sign-out navigation was adjusted.
+- Connected Browser is unavailable. Restore browser access for actual visual inspection/screenshots, or explicitly agree an alternative acceptance capture workflow. No live-project or physical-device verification is claimed.
+- Known page-specific gaps reserved for 02/03: Board/List independent scrolling/resizing and capture/menu redesign; shared editor/autosave/toast refinement; Daily Tasks layout, overview and planner workflows. Existing surfaces receive compatibility token overrides now. No unsupported future routes, dummy command palette, overview trigger or synthetic production data added.
