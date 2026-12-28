@@ -109,8 +109,9 @@ These are Chromium emulations, not physical laptop/phone or cross-browser eviden
   route reloads, production persistence and real laptop/phone workflows remain
   unverified. Do not declare the release usable from this local report.
 
-No application defect was demonstrated by the completed local acceptance checks.
-The added tests close evidence gaps; they do not remove the live release gates.
+No application defect was demonstrated by the initial local acceptance checks.
+Subsequent live testing exposed the save/completion race recorded below. The
+release gates remain open until the required live checks pass.
 
 ## 2026-12-28 live follow-up and browser-test fixes
 
@@ -145,3 +146,31 @@ Verification after fixes: focused browser suite 2 passed; typecheck and lint
 passed. Full local suite: 79 passed, 2 live tests skipped, 0 failed. The owner's terminal credentials are not
 available to the agent, so the live rerun is still outstanding. No application
 data was deleted or production deployment performed.
+
+### Save/completion race exposed by the next live run
+
+The owner's next run reported 3 passed and 1 failed: both live API tests and the
+390px browser workflow passed. The 1280px workflow reached its final Task completion
+but the Edit card stayed visible. A focused isolated test reproduced the exact
+failure with one Task and a 1.5-second delay on workspace HTTP responses after
+saving details:
+`npx.cmd playwright test tests/save-completion-browser.spec.ts --grep '1280' --workers=1`.
+Before the fix it failed with expected Edit button count 0, received 1.
+
+Root cause: the shared Task editor marked a successful edit Saved and enabled
+Close before workspace invalidation finished. Completing immediately from the
+underlying Board could therefore submit the card's stale revision and be rejected.
+The editor now keeps the save pending until workspace and planner synchronization
+finish, then reports Saved. This preserves server revision checks and prevents
+premature completion controls from using a locally stale revision.
+
+`save-completion-browser.spec.ts` covers save, close, immediate Board completion,
+absence of completion failure, exact Undo and reload at 390px touch and 1280px.
+The transport delay reproduces network latency; every operation still reaches the
+migrated PostgreSQL database. This is a regression for an application defect,
+distinct from the prior populated-workspace and dialog-selector test fixes.
+
+Post-fix focused browser suites: 4 passed. Full local suite: 81 passed, 2 live tests
+skipped, 0 failed (2.3 minutes). Typecheck, lint and production build passed; build
+emitted dependency directive and chunk-size warnings. A fresh
+live rerun and independent rollover/Refresh contention checks remain outstanding.

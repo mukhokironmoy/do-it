@@ -25,7 +25,7 @@ skipped, 0 failed. All ten migrations applied to clean local test databases.
 
 The release remains blocked. The owner has now provisioned a disposable live
 Supabase project and reports both live API tests passing, including independent
-completion sessions. Live browser checks need rerunning after the test fixes
+completion sessions. Live browser checks need rerunning after the test and save-flow fixes
 described in the acceptance report. Independent rollover/Refresh contention still
 needs live verification. The first and third criteria remain open until the
 remaining checks pass.
@@ -45,3 +45,9 @@ blocked by this ticket and was not started.
   regression covers pre-existing Boards and delayed planner synchronization.
   Await live browser rerun and remaining planner concurrency checks; status stays
   ready-for-human. UI/UX redesign and ticket 12 have not been started.
+- 2026-12-28: Owner's next live run passed both API tests and the mobile browser
+  workflow but failed desktop completion immediately after saving details. A
+  latency-injected browser regression reproduced the exact failure. Fixed the
+  shared Task editor to await workspace/planner synchronization before reporting
+  Saved and enabling Close/completion. Added touch/desktop completion, exact Undo
+  and reload regressions. Live rerun remains required.

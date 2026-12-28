@@ -184,12 +184,14 @@ function Editor({
       };
       return rpc<TaskDetails>("change_task", { input: request.current });
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       request.current = null;
       setDraft(result);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["workspace"] }),
+        client.invalidateQueries({ queryKey: ["planner"] }),
+      ]);
       setSaved(true);
-      void client.invalidateQueries({ queryKey: ["workspace"] });
-      void client.invalidateQueries({ queryKey: ["planner"] });
     },
   });
   function edit(changes: Partial<TaskDetails>) {
