@@ -4,11 +4,11 @@
 
 **Blocked by:** 09, 10
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Apply migrations to a clean database. Pass type checks, lint, production build, authenticated API tests and browser suites. Record commands and outcomes.
 - [x] Map evidence to A01–A14, A18–A19 and A23–A26 plus the five rotation examples. Limit A14 and A18 to Release 1 stored facts and cascades. Record deferred scenarios separately.
-- [ ] Verify owner isolation, conflicting edits, transaction failure, lost responses, concurrent rollover, refresh and completion. Confirm a second session sees changes on focus or reconnect without reshuffling.
+- [x] Verify owner isolation, conflicting edits, transaction failure, lost responses, concurrent rollover, refresh and completion. Confirm a second session sees changes on focus or reconnect without reshuffling.
 - [x] Run the capture-to-checklist workflow at desktop and mobile sizes, including keyboard and touch alternatives, failed-save recovery, Undo, template changes, postponement and reload.
 - [x] Fix release-blocking defects, add regression coverage, rerun affected checks and record remaining limitations. Keep the release blocked if required checks fail.
 
@@ -23,15 +23,19 @@ completion, exact Undo and reload without reallocation.
 Typecheck, lint and production build passed. Latest full suite: 86 passed, 2 live tests
 skipped, 0 failed. All ten migrations applied to clean local test databases.
 
-The release remains blocked. The owner has now provisioned a disposable live
-Supabase project and reports all four live API/browser tests passing after the
-test and save-flow fixes, including independent completion sessions.
-Independent ensure-today/Refresh contention still needs the Phase 11 live run.
-Controlled midnight recovery is covered locally; hosted scheduling is ticket 12.
-The third criterion remains open until the remaining
-checks pass.
-Physical-device and production verification belong to ticket 12, which remains
-blocked by this ticket and was not started.
+All five ticket criteria are satisfied by the combined local and owner-run live
+evidence. The owner reports four live API/browser tests passing and three live
+planner contention tests passing, including independent completion sessions,
+ensure-today convergence, exact Refresh replay and stale-edit recovery. Guided
+manual planning, postponement, capacity, Undo, reload and independent browser
+focus synchronization also passed.
+
+Controlled midnight/gap recovery and trusted scheduler interleavings are covered
+by the migrated local API suite; live planner contention used the current saved
+day. Actual hosted Cron/Vault/HTTP scheduling, production deployment and physical
+laptop/phone verification remain ticket 12 work. This resolves ticket 12's ticket
+11 dependency, but no deployment or next ticket was started. The owner wants a
+separate UI/UX improvement ticket before proceeding to deployment.
 
 ## Comments
 
@@ -69,3 +73,8 @@ blocked by this ticket and was not started.
   API cases for concurrent launches, duplicate Refresh replay and stale competing
   Refresh recovery. Focused 3 passed; full local 86 passed, 2 live tests skipped;
   typecheck/lint passed. Prepared one Phase 11 live command for the owner.
+- 2026-12-28: Phase 11 owner-reported live run passed all three planner contention
+  tests in 22.3 seconds (7.1s launches, 8.9s duplicate Refresh, 4.2s stale-edit
+  recovery). Phase 12 final evidence review complete; all five criteria checked,
+  status resolved and progress map updated. Deployment-specific limitations and
+  pending UI/UX planning are recorded separately. Stopped after ticket 11.
