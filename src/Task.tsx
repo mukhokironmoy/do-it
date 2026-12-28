@@ -162,6 +162,7 @@ function Editor({
   const client = useQueryClient();
   const request = useRef<Record<string, unknown> | null>(null);
   const mutation = useMutation({
+    onMutate: () => setSaved(false),
     mutationFn: () => {
       request.current ??= {
         id: draft.id,
@@ -185,12 +186,18 @@ function Editor({
       return rpc<TaskDetails>("change_task", { input: request.current });
     },
     onSuccess: async (result) => {
+      await Promise.all([
+        client.invalidateQueries(
+          { queryKey: ["workspace"] },
+          { throwOnError: true },
+        ),
+        client.invalidateQueries(
+          { queryKey: ["planner"] },
+          { throwOnError: true },
+        ),
+      ]);
       request.current = null;
       setDraft(result);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: ["workspace"] }),
-        client.invalidateQueries({ queryKey: ["planner"] }),
-      ]);
       setSaved(true);
     },
   });

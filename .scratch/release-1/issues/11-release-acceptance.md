@@ -20,7 +20,7 @@ Added explicit A14 two-date completion evidence and independent browser-context
 focus/reconnect coverage at 390px touch and 1280px keyboard, including saved order,
 completion, exact Undo and reload without reallocation.
 
-Typecheck, lint and production build passed. Full suite: 79 passed, 2 live tests
+Typecheck, lint and production build passed. Latest full suite: 83 passed, 2 live tests
 skipped, 0 failed. All ten migrations applied to clean local test databases.
 
 The release remains blocked. The owner has now provisioned a disposable live
@@ -51,3 +51,7 @@ blocked by this ticket and was not started.
   shared Task editor to await workspace/planner synchronization before reporting
   Saved and enabling Close/completion. Added touch/desktop completion, exact Undo
   and reload regressions. Live rerun remains required.
+- 2026-12-28: Review follow-up covers failed synchronization as well as latency:
+  propagate refetch errors, preserve the stable save request through recovery and
+  clear prior Saved state on every save. Regression checks HTTP 503 recovery,
+  unchanged repeat saves, exact request replay and subsequent completion/Undo.

@@ -174,3 +174,20 @@ Post-fix focused browser suites: 4 passed. Full local suite: 81 passed, 2 live t
 skipped, 0 failed (2.3 minutes). Typecheck, lint and production build passed; build
 emitted dependency directive and chunk-size warnings. A fresh
 live rerun and independent rollover/Refresh contention checks remain outstanding.
+
+Review found a related recovery gap: query invalidation suppresses refetch errors
+by default. Awaiting it alone could report Saved after a failed view refresh.
+The editor now requests refetch error propagation and retains the original save
+payload/request identity until synchronization succeeds. A failed synchronization
+therefore exposes the existing save-retry UI; retry replays the exact successful
+mutation rather than submitting a second edit. Starting any save also clears a
+previous Saved indicator, including when saving unchanged details again.
+
+Recovery regressions at both viewport sizes inject HTTP 503 workspace reads after
+a successful edit, assert the visible failure and disabled editor completion,
+restore the transport, assert identical retry request IDs, then complete, Undo and
+reload. Both the suppressed-error case and stale Saved indicator were observed
+failing before their fixes. Updated recovery suite: 4 passed. Final full local
+suite: 83 passed, 2 live tests skipped, 0 failed (2.3 minutes). Typecheck, lint and
+production build passed again after the recovery fixes. The live rerun remains
+pending; the release is still blocked.
