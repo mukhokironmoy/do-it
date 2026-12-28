@@ -1,3 +1,4 @@
+import { revealOrganization } from "./browser-actions";
 import { test, expect } from "@playwright/test";
 import { database, owner } from "./database";
 
@@ -59,6 +60,8 @@ for (const width of [390, 1280]) {
           }
         });
         const click = async (name: string) => {
+          if (name.startsWith("Organize "))
+            await revealOrganization(page, name.slice(9), width === 390);
           const button = page.getByRole("button", { name, exact: true });
           if (width === 390) await button.tap();
           else await button.click();
@@ -87,7 +90,7 @@ for (const width of [390, 1280]) {
         await page
           .getByLabel("Recurrence", { exact: true })
           .selectOption("mandatory");
-        await click("Save details");
+
         await expect(page.getByRole("status")).toContainText("Saved");
         await click("Close");
         await navigate("Daily Tasks");
@@ -115,10 +118,13 @@ for (const width of [390, 1280]) {
         await page
           .getByLabel("Task in Exercise", { exact: true })
           .press("Enter");
+        await click("Organize Abs");
         await page
           .getByLabel("Add Abs to today", { exact: true })
           .selectOption({ label: "Dailies" });
+        await click("Cancel");
         await click("Complete Abs");
+        await page.getByText("Completed daily (1)", { exact: true }).click();
         await expect(
           page.getByText("Rotational · Completed today", { exact: true }),
         ).toBeVisible();
@@ -128,6 +134,7 @@ for (const width of [390, 1280]) {
         ).toBeEnabled();
         await click("Complete Abs");
         await page.reload();
+        await page.getByText("Completed daily (1)", { exact: true }).click();
         await expect(
           page.getByRole("button", { name: "Abs", exact: true }),
         ).toBeVisible();

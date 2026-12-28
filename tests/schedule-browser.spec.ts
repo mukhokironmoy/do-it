@@ -1,3 +1,4 @@
+import { revealOrganization } from "./browser-actions";
 import { connectBrowser } from "./browser-transport";
 import { test, expect } from "@playwright/test";
 import { rotationFixture } from "./rotation-fixture";
@@ -14,6 +15,8 @@ for (const width of [390, 1280]) {
         await page.setViewportSize({ width, height: 850 });
         await connectBrowser(page, f.db);
         const click = async (name: string) => {
+          if (name.startsWith("Organize "))
+            await revealOrganization(page, name.slice(9), width === 390);
           const button = page.getByRole("button", { name, exact: true });
           if (width === 390) await button.tap();
           else await button.click();
@@ -35,13 +38,15 @@ for (const width of [390, 1280]) {
         for (const title of ["A1", "A2"]) {
           await click(title);
           await page.getByLabel("Deadline", { exact: true }).fill("2026-12-23");
-          await click("Save details");
+
           await expect(page.getByRole("status")).toContainText("Saved");
           await click("Close");
         }
+        await click("Organize A1");
         const early = page.getByLabel("Add A1 to today", { exact: true });
         await expect(early).toBeEnabled();
         await early.selectOption({ label: "Block 0" });
+        await click("Cancel");
         await navigate("Daily Tasks");
         await page
           .getByRole("combobox", {
@@ -75,13 +80,13 @@ for (const width of [390, 1280]) {
               .fill("Prepare");
             await click("Add checklist item");
           }
-          await click("Save details");
+
           await expect(page.getByRole("status")).toContainText("Saved");
           await click("Close");
         }
         await click("A3");
         await page.getByLabel("Deadline", { exact: true }).fill("2026-12-21");
-        await click("Save details");
+
         await expect(page.getByRole("status")).toContainText("Saved");
         await click("Close");
         await navigate("Daily Tasks");
@@ -124,7 +129,7 @@ for (const width of [390, 1280]) {
         await page
           .getByRole("checkbox", { name: "Prepare", exact: true })
           .check();
-        await click("Save details");
+
         await expect(page.getByRole("status")).toContainText("Saved");
         await click("Complete Task");
         await expect(

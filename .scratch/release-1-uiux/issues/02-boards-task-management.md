@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## What to build
 
@@ -26,3 +26,40 @@ Use [spec](../spec.md), [UI/UX §§5–6, 12–14](../../../docs/UI-UX.md), [pro
 - [ ] Write browser tests for autosave fast consecutive edits, pending save + close/complete, invalid title/window, lost response retry, stale revision/conflict and two views reloading; existing completion/checklist/date/recurrence tests still pass. No new occurrence on retry, no outdated revision used.
 - [ ] Complete regular and recurring work, verify exact 5-second Undo UI, independent completion/Undo incl. slow or failed recovery, no lost progress and correct state after refresh/reload. Completed daily definitions remain.
 - [ ] Run typecheck, lint and targeted board/organization/completion/data-management/save-completion browser/API suites; record evidence and unresolved conditional issues; do not resolve on a functional regression.
+
+## Comments
+
+- 2026-12-28: Claimed ticket 02 after confirming 01 is resolved and the current branch is clean. Read the milestone spec/map, UI/UX, prototype, glossary, ADRs and local tracker workflow. Fresh baseline: typecheck/lint passed; 96 tests passed, 2 live-only tests skipped.
+- 2026-12-28: Owner confirmed the existing Playwright browser and API/RPC interfaces as the TDD seams. New autosave and dual-capture checks failed before implementation, then passed. The final review fixed point is `f30e7d139c8997dbb75c090e14b6ae50f3659779`.
+
+## Answer
+
+Implementation is complete; final validation and the implement skill's post-commit review are the remaining gates before resolution.
+
+### Changes
+
+- Compact scrollable Board selection and selected-Board header; New Board/Add List remain outside horizontal overflow. Creation fields open only when requested. Existing sidebar shortcuts continue to work.
+- Independently scrolling Lists extend to the workspace bottom, with persistent/clamped 220–480px edge resizing by pointer or keyboard. Headers show active count, Regular/Daily and the actual shared category or Unmapped. List settings retain allowance, cycle boundary, conversion warnings, mapping and safe deletion. Verified existing `organize` RPC support before exposing cross-Board List movement; no migration or new API was added.
+- Shared title-only capture at both ends and in the source-List Add Task dialog. Both entry points share the pending request lock and tab-local draft. Enter appends; Escape clears an unsubmitted draft. An unconfirmed request retains its text/UUID and locks its immutable payload for retry, including after reload.
+- Shared cards retain actual Task/occurrence identity, required-checklist completion, colored named labels, priority, progress, dual dates and recurrence. Description becomes an indicator. Anchored action panels support pointer, touch, keyboard navigation and viewport clamping; existing movement/placement/settings and safe deletion remain available. Task drag retains both date-loss and recurrence-loss warnings.
+- Centered 760px desktop editor and full-screen mobile editor, with source/category/occurrence context, main content and expandable properties. Long titles wrap and subtasks retain accessible checkboxes. Header completion and close controls and save feedback remain reachable.
+- Coalesced valid autosave serializes writes, preserves immutable in-flight input and stable retry IDs, advances confirmed revisions/occurrences and retains newer input. Invalid titles/windows do not save. Refetch does not replace a draft. Conflict recovery requires an explicit overwrite decision or saved-details reload. Close/Escape waits safely; account-scoped session drafts recover navigation/reload failures. Existing slow/failed view-reload completion ordering remains protected.
+- Separate completion notices begin five seconds at confirmed completion and target exact completion IDs. Shared feedback survives route changes. Pending/failed Undo is retained beyond expiry and through reload with its original request ID. Completed recurring definitions remain in a collapsible section, reflecting API-provided today/cycle state.
+- Thirteen new browser acceptance tests use the existing migrated database transport. Existing tests were adjusted for menus/settings and description indicators while retaining persistence, security and planning assertions. No ticket 03 layout/planner work or production deployment was started.
+
+### Acceptance evidence
+
+| Check | Evidence |
+| --- | --- |
+| Board/List lifecycle and persistence | Existing `browser.spec.ts`, `organization.spec.ts`, `daily.spec.ts`, `data-management.spec.ts`; new `board-management-browser.spec.ts` exercises map/unmap, type/allowance/boundary, shared capture, canceled and confirmed List movement and reload at 390/1280px. Existing conversion and deletion suites still verify warnings, actual previews, cancellation, origin and metadata. |
+| Capture, queues and workspace | `boards-ui-browser.spec.ts` verifies both-end append order, repeat input, Escape, resize bounds/persistence, independently scrolling populated Lists, long names, many Boards, reachable controls and no body horizontal overflow. `task-reliability-browser.spec.ts` verifies cross-entry replay after a committed lost response. Existing pointer drag and touch/keyboard organization paths remain. |
+| Cards, menus and themes | Real application screenshots cover Boards, anchored menus and editors in Light/Dark at 390, 820, 1280 and 1440px. Tests assert metadata, description-indicator-only presentation, menu keyboard focus and viewport bounds, desktop width and full-screen mobile dimensions. See [evidence index](../evidence/ticket-02/README.md). |
+| Autosave and completion gates | `task-autosave-browser.spec.ts`, `task-reliability-browser.spec.ts`, `recurring-autosave-browser.spec.ts` and existing `save-completion-browser.spec.ts` cover consecutive/pending edits, close/complete gating, invalid title/window, immutable lost-response replay, stale views/refetch, explicit conflict recovery, reload recovery, exact occurrence identity and slow/failed refetch ordering. |
+| Completion and Undo | Existing completion/daily/schedule/planner/rotation API and browser suites, plus the exact 4,999ms/5,000ms boundary test with independent notices and failed Undo through navigation/reload. Ordinary work leaves the queue; recurring definitions/progress remain authoritative after refresh. |
+| Final checks and review | Final command totals and separate Standards/Spec reports will be recorded below before resolution. |
+
+### Decisions and limits
+
+Task duplication remains omitted under D10 until the owner approves a narrow atomic operation. List duplication is not exposed. This follows the milestone's safe baseline and is not a fake or partial-write action. Existing deletion cascade, automatic charge/sequence, N/allowance, reconciliation, rollover and ownership contracts are unchanged.
+
+Two hosted Supabase tests need live credentials and remain skipped locally. No physical-device or production-deployment verification is claimed. These remain separate integrated/deployment gates; they do not authorize starting another ticket.

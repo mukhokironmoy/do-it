@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails } from "./api";
-import { TaskCard, UndoCompletion } from "./Task";
+import { TaskCard } from "./Task";
+import { useCompletionFeedback } from "./CompletionFeedback";
 import { Schedule } from "./Schedule";
 import {
   BlockEditor,
@@ -63,13 +64,13 @@ export function DailyTasks({ items }: { items: Item[] }) {
   const planner = usePlanner(date, true);
   const { query, change } = planner;
   const [editing, setEditing] = useState(false);
-  const [completed, setCompleted] = useState<TaskDetails | null>(null);
+  const showCompletion = useCompletionFeedback();
   const client = useQueryClient();
   const completion = useMutation({
     mutationFn: (input: Record<string, unknown>) =>
       rpc<TaskDetails>("change_task", { input }),
     onSuccess: (task) => {
-      setCompleted(task);
+      showCompletion(task);
       void client.invalidateQueries({ queryKey: ["planner"] });
       void client.invalidateQueries({ queryKey: ["workspace"] });
     },
@@ -168,13 +169,6 @@ export function DailyTasks({ items }: { items: Item[] }) {
               }
             />
             <div className="min-w-0">
-              {completed && (
-                <UndoCompletion
-                  key={completed.completion!.id}
-                  task={completed}
-                  done={() => setCompleted(null)}
-                />
-              )}
               {completion.isError && (
                 <p role="alert">
                   Completion unconfirmed. {completion.error.message}{" "}

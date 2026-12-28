@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import type { Item } from "./api";
-import { usePreferences } from "./preferences";
+import { Presentation, usePreferences } from "./preferences";
 import { containModalFocus } from "./dialog";
+import { CompletionFeedback } from "./CompletionFeedback";
+import { AddTask } from "./AddTask";
 
 // Native top-layer modal supplies focus containment, Escape and inert background.
 // A single shell overlay slot can be shared with the overview in ticket 03.
@@ -80,6 +82,7 @@ export function ApplicationShell({
 }) {
   const { preferences, update, storageFailed } = usePreferences(owner);
   const [overlay, setOverlay] = useState<"navigation" | null>(null);
+  const [capturing, setCapturing] = useState(false);
   const location = useLocation();
   const settings = location.pathname === "/settings";
   const boardsPage = location.pathname === "/boards";
@@ -146,138 +149,157 @@ export function ApplicationShell({
     );
   }
   return (
-    <div
-      className={
-        "application-shell" + (preferences.collapsed ? " collapsed" : "")
-      }
-    >
-      <a className="skip-link" href="#workspace">
-        Skip to workspace
-      </a>
-      <aside
-        className="sidebar"
-        inert={overlay !== null}
-        aria-hidden={overlay !== null ? true : undefined}
-      >
-        <div className="brand">
-          <span aria-hidden="true">◈</span>
-          <span className="nav-text">do-it.</span>
-        </div>
-        <button
-          className="secondary collapse-button"
-          aria-label={
-            preferences.collapsed ? "Expand sidebar" : "Collapse sidebar"
-          }
-          aria-expanded={!preferences.collapsed}
-          onClick={() => update({ collapsed: !preferences.collapsed })}
-          title={preferences.collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          ☰
-        </button>
-        {navigation()}
-      </aside>
+    <CompletionFeedback owner={owner}>
       <div
-        className="workspace-frame"
-        inert={overlay !== null}
-        aria-hidden={overlay !== null ? true : undefined}
+        className={
+          "application-shell" + (preferences.collapsed ? " collapsed" : "")
+        }
       >
-        <header className="workspace-header">
+        <a className="skip-link" href="#workspace">
+          Skip to workspace
+        </a>
+        <aside
+          className="sidebar"
+          inert={overlay !== null}
+          aria-hidden={overlay !== null ? true : undefined}
+        >
+          <div className="brand">
+            <span aria-hidden="true">◈</span>
+            <span className="nav-text">do-it.</span>
+          </div>
           <button
-            className="mobile-menu secondary"
-            aria-label="Menu"
+            className="secondary collapse-button"
+            aria-label={
+              preferences.collapsed ? "Expand sidebar" : "Collapse sidebar"
+            }
+            aria-expanded={!preferences.collapsed}
+            onClick={() => update({ collapsed: !preferences.collapsed })}
+            title={
+              preferences.collapsed ? "Expand sidebar" : "Collapse sidebar"
+            }
+          >
+            ☰
+          </button>
+          {navigation()}
+        </aside>
+        <div
+          className="workspace-frame"
+          inert={overlay !== null}
+          aria-hidden={overlay !== null ? true : undefined}
+        >
+          <header className="workspace-header">
+            <button
+              className="mobile-menu secondary"
+              aria-label="Menu"
+              aria-expanded={overlay === "navigation"}
+              aria-haspopup="dialog"
+              onClick={() => setOverlay("navigation")}
+            >
+              ☰
+            </button>
+            <span>{page}</span>
+            <span className="workspace-caption">Your personal workspace</span>
+            {!settings && items.some((item) => item.kind === "regular") && (
+              <button onClick={() => setCapturing(true)}>Add Task</button>
+            )}
+          </header>
+          <main id="workspace" tabIndex={-1} className="workspace-content">
+            {capturing && (
+              <AddTask
+                user={owner}
+                items={items}
+                board={boardsPage ? selected : undefined}
+                close={() => setCapturing(false)}
+              />
+            )}
+            {feedback}
+            {settings ? (
+              <>
+                <h1>Settings</h1>
+                <section className="panel appearance">
+                  <h2>Appearance</h2>
+                  <p className="muted">
+                    Preferences stay on this device for your account.
+                  </p>
+                  <label className="settings-line">
+                    Theme
+                    <select
+                      value={preferences.theme}
+                      onChange={(event) =>
+                        update({
+                          theme: event.target.value as typeof preferences.theme,
+                        })
+                      }
+                    >
+                      <option value="system">System</option>
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </label>
+                  <fieldset>
+                    <legend>Accent colour</legend>
+                    <div className="accent-options">
+                      {(["blue", "green", "purple"] as const).map((accent) => (
+                        <button
+                          key={accent}
+                          className="secondary"
+                          aria-pressed={preferences.accent === accent}
+                          onClick={() => update({ accent })}
+                        >
+                          <span
+                            className={"accent-dot " + accent}
+                            aria-hidden="true"
+                          />
+                          {accent[0].toUpperCase() + accent.slice(1)}
+                          {preferences.accent === accent ? " ✓" : ""}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {storageFailed && (
+                    <p role="alert">
+                      Preferences could not be saved on this device. This
+                      session still uses your selection.
+                    </p>
+                  )}
+                </section>
+              </>
+            ) : (
+              <Presentation
+                value={{ owner, preferences, update, storageFailed }}
+              >
+                {children}
+              </Presentation>
+            )}
+          </main>
+        </div>
+        <nav
+          className="bottom-navigation"
+          aria-label="Mobile navigation"
+          inert={overlay !== null}
+          aria-hidden={overlay !== null ? true : undefined}
+        >
+          <NavLink to="/" end>
+            <span aria-hidden="true">☷</span>Today
+          </NavLink>
+          <NavLink to="/boards">
+            <span aria-hidden="true">▥</span>Boards
+          </NavLink>
+          <button
+            className="secondary"
             aria-expanded={overlay === "navigation"}
             aria-haspopup="dialog"
             onClick={() => setOverlay("navigation")}
           >
-            ☰
+            <span aria-hidden="true">···</span>More
           </button>
-          <span>{page}</span>
-          <span className="workspace-caption">Your personal workspace</span>
-        </header>
-        <main id="workspace" tabIndex={-1} className="workspace-content">
-          {feedback}
-          {settings ? (
-            <>
-              <h1>Settings</h1>
-              <section className="panel appearance">
-                <h2>Appearance</h2>
-                <p className="muted">
-                  Preferences stay on this device for your account.
-                </p>
-                <label className="settings-line">
-                  Theme
-                  <select
-                    value={preferences.theme}
-                    onChange={(event) =>
-                      update({
-                        theme: event.target.value as typeof preferences.theme,
-                      })
-                    }
-                  >
-                    <option value="system">System</option>
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                  </select>
-                </label>
-                <fieldset>
-                  <legend>Accent colour</legend>
-                  <div className="accent-options">
-                    {(["blue", "green", "purple"] as const).map((accent) => (
-                      <button
-                        key={accent}
-                        className="secondary"
-                        aria-pressed={preferences.accent === accent}
-                        onClick={() => update({ accent })}
-                      >
-                        <span
-                          className={"accent-dot " + accent}
-                          aria-hidden="true"
-                        />
-                        {accent[0].toUpperCase() + accent.slice(1)}
-                        {preferences.accent === accent ? " ✓" : ""}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-                {storageFailed && (
-                  <p role="alert">
-                    Preferences could not be saved on this device. This session
-                    still uses your selection.
-                  </p>
-                )}
-              </section>
-            </>
-          ) : (
-            children
-          )}
-        </main>
+        </nav>
+        {overlay === "navigation" && (
+          <Drawer title="Navigation" close={() => setOverlay(null)}>
+            {navigation(true)}
+          </Drawer>
+        )}
       </div>
-      <nav
-        className="bottom-navigation"
-        aria-label="Mobile navigation"
-        inert={overlay !== null}
-        aria-hidden={overlay !== null ? true : undefined}
-      >
-        <NavLink to="/" end>
-          <span aria-hidden="true">☷</span>Today
-        </NavLink>
-        <NavLink to="/boards">
-          <span aria-hidden="true">▥</span>Boards
-        </NavLink>
-        <button
-          className="secondary"
-          aria-expanded={overlay === "navigation"}
-          aria-haspopup="dialog"
-          onClick={() => setOverlay("navigation")}
-        >
-          <span aria-hidden="true">···</span>More
-        </button>
-      </nav>
-      {overlay === "navigation" && (
-        <Drawer title="Navigation" close={() => setOverlay(null)}>
-          {navigation(true)}
-        </Drawer>
-      )}
-    </div>
+    </CompletionFeedback>
   );
 }

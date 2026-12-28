@@ -1,3 +1,4 @@
+import { revealOrganization } from "./browser-actions";
 import { expect, test } from "@playwright/test";
 import { database, owner } from "./database";
 
@@ -71,6 +72,8 @@ for (const width of [390, 1280])
           }
         });
         const click = async (name: string) => {
+          if (name.startsWith("Organize "))
+            await revealOrganization(page, name.slice(9), width === 390);
           const button = page.getByRole("button", { name, exact: true });
           if (width === 390) await button.tap();
           else await button.click();
@@ -126,9 +129,11 @@ for (const width of [390, 1280])
           "Arrived remotely — Inbox",
         ]);
         await navigate("Boards");
+        await click("Organize Review");
         await page
           .getByLabel("Add Review to today")
           .selectOption({ label: "Manual Block" });
+        await click("Cancel");
         await navigate("Daily Tasks");
         await expect(
           page.getByRole("button", { name: "Review", exact: true }),
@@ -143,7 +148,7 @@ for (const width of [390, 1280])
         await dialog
           .getByLabel("Description", { exact: true })
           .fill("Shared notes");
-        await click("Save details");
+
         await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
         await click("Close");
         await click("Complete Draft");
@@ -153,8 +158,13 @@ for (const width of [390, 1280])
         await click("Undo");
         await navigate("Boards");
         await expect(
-          page.getByText("Shared notes", { exact: true }),
+          page.getByLabel("Has description", { exact: true }),
         ).toBeVisible();
+        await click("Draft");
+        await expect(
+          dialog.getByLabel("Description", { exact: true }),
+        ).toHaveValue("Shared notes");
+        await click("Close");
         await click("Complete Draft");
         await navigate("Daily Tasks");
         await expect(

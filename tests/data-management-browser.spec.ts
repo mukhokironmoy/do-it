@@ -1,3 +1,4 @@
+import { revealOrganization } from "./browser-actions";
 import { test, expect } from "@playwright/test";
 import { owner } from "./database";
 import { rotationFixture } from "./rotation-fixture";
@@ -58,6 +59,8 @@ for (const width of [390, 1280]) {
           }
         });
         const click = async (name: string) => {
+          if (name.startsWith("Organize "))
+            await revealOrganization(page, name.slice(9), width === 390);
           const button = page.getByRole("button", { name, exact: true });
           if (width === 390) await button.tap();
           else await button.click();
@@ -80,7 +83,7 @@ for (const width of [390, 1280]) {
           .fill("2026-12-22");
         await page.getByLabel("Scheduled start", { exact: true }).fill("09:00");
         await page.getByLabel("Scheduled end", { exact: true }).fill("10:00");
-        await click("Save details");
+
         await expect(page.getByRole("status")).toContainText("Saved");
         await click("Close");
         await click("Organize A1");
@@ -126,6 +129,7 @@ for (const width of [390, 1280]) {
         await click("Save organization");
         await expect(page.getByRole("dialog")).toHaveCount(0);
         // Task cancellation changes nothing, then confirmation removes it.
+        await click("Organize B1");
         await click("Delete B1");
         const taskDialog = page.getByRole("dialog", {
           name: "Delete B1",
@@ -139,6 +143,7 @@ for (const width of [390, 1280]) {
         await expect(
           page.getByRole("button", { name: "B1", exact: true }),
         ).toBeVisible();
+        await click("Organize B1");
         await click("Delete B1");
         await click("Confirm permanent deletion");
         await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -149,11 +154,13 @@ for (const width of [390, 1280]) {
           ["A", 1, 3],
           ["Work", 1, 2],
         ] as const) {
+          await click("Organize " + title);
           await click("Delete " + title);
           await expect(page.getByRole("dialog")).toContainText(
             `${lists} Lists and ${tasks} Tasks`,
           );
           await click("Cancel deletion");
+          await click("Organize " + title);
           await click("Delete " + title);
           await click("Confirm permanent deletion");
           await expect(page.getByRole("dialog")).toHaveCount(0);

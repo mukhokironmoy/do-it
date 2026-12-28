@@ -1,51 +1,76 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item } from "./api";
 import { DeleteItem } from "./DeleteItem";
 import { containModalFocus } from "./dialog";
+import { createPortal } from "react-dom";
 
-export function Organization({ item, items }: { item: Item; items: Item[] }) {
+export function Organization({
+  item,
+  items,
+  settings,
+  disabled = false,
+  menu = false,
+}: {
+  item: Item;
+  items: Item[];
+  settings?: ReactNode;
+  disabled?: boolean;
+  menu?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const deleteTrigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
         ref={trigger}
+        disabled={disabled}
+        title={"Settings for " + item.title}
         className="secondary"
         onClick={() => setOpen(true)}
         aria-label={"Organize " + item.title}
       >
-        Organize
+        {menu ? "Move / settings" : "\u00b7\u00b7\u00b7"}
       </button>
-      {open && (
-        <Editor
-          item={item}
-          items={items}
-          close={() => {
-            setOpen(false);
-            trigger.current?.focus();
-          }}
-        />
+      {menu && (
+        <button
+          className="secondary"
+          disabled={disabled}
+          aria-label={"Delete " + item.title}
+          onClick={() => setDeleting(true)}
+        >
+          Delete permanently
+        </button>
       )}
-      <button
-        ref={deleteTrigger}
-        className="secondary"
-        aria-label={"Delete " + item.title}
-        onClick={() => setDeleting(true)}
-      >
-        Delete
-      </button>
-      {deleting && (
-        <DeleteItem
-          item={item}
-          close={() => {
-            setDeleting(false);
-            deleteTrigger.current?.focus();
-          }}
-        />
-      )}
+      {open &&
+        createPortal(
+          <Editor
+            item={item}
+            items={items}
+            settings={settings}
+            remove={() => {
+              setOpen(false);
+              setDeleting(true);
+            }}
+            close={() => {
+              setOpen(false);
+              trigger.current?.focus();
+            }}
+          />,
+          document.body,
+        )}
+      {deleting &&
+        createPortal(
+          <DeleteItem
+            item={item}
+            close={() => {
+              setDeleting(false);
+              trigger.current?.focus();
+            }}
+          />,
+          document.body,
+        )}
     </>
   );
 }
@@ -53,7 +78,11 @@ function Editor({
   item,
   items,
   close,
+  settings,
+  remove,
 }: {
+  settings?: ReactNode;
+  remove: () => void;
   item: Item;
   items: Item[];
   close: () => void;
@@ -102,7 +131,7 @@ function Editor({
       mutation.reset();
     },
   });
-  const destination = item.kind === "ordinary" ? parent : item.parent_id;
+  const destination = item.kind !== "board" ? parent : item.parent_id;
   const peers = items.filter(
     (i) =>
       i.kind === item.kind && i.parent_id === destination && i.id !== item.id,
@@ -195,7 +224,9 @@ function Editor({
                 }
               : {}),
             ...(item.kind !== "ordinary" ? { title } : {}),
-            ...(item.kind === "ordinary" ? { parent } : {}),
+            ...(item.kind !== "board" && parent !== item.parent_id
+              ? { parent }
+              : {}),
             ...(positioned || item.kind === "ordinary"
               ? { before: before || null }
               : {}),
@@ -220,11 +251,34 @@ function Editor({
               />
             </label>
           )}
+          {item.kind === "regular" && (
+            <label>
+              Destination Board
+              <select
+                aria-label="Destination Board"
+                value={parent}
+                onChange={(e) => {
+                  setParent(e.target.value);
+                  setBefore("");
+                  setPositioned(true);
+                }}
+              >
+                {items
+                  .filter((i) => i.kind === "board")
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           {item.kind === "ordinary" && (
             <>
               <label>
                 Destination Board
                 <select
+                  aria-label="Destination Board"
                   value={board}
                   onChange={(e) => {
                     setBoard(e.target.value);
@@ -331,17 +385,25 @@ function Editor({
               ))}
             </select>
           </label>
-          {item.kind !== "ordinary" && (
-            <button
-              type="button"
-              onClick={() => {
-                setBefore("");
-                setPositioned(true);
-              }}
-            >
-              Move to end
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!peers.length}
+            onClick={() => {
+              setBefore(peers[0]?.id ?? "");
+              setPositioned(true);
+            }}
+          >
+            Move to top
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBefore("");
+              setPositioned(true);
+            }}
+          >
+            Move to bottom
+          </button>
           <button disabled={item.kind === "ordinary" && !parent}>
             Save organization
           </button>
@@ -370,6 +432,17 @@ function Editor({
             Could not reload workspace. {recovery.error.message}
           </p>
         )}
+        <fieldset disabled={mutation.isPending || recovery.isPending}>
+          {settings}
+        </fieldset>
+        <button
+          type="button"
+          disabled={mutation.isPending || recovery.isPending}
+          aria-label={"Delete " + item.title}
+          onClick={remove}
+        >
+          Delete permanently
+        </button>
         <button
           type="button"
           disabled={mutation.isPending || recovery.isPending}

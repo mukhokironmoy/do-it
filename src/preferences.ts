@@ -1,4 +1,13 @@
-import { useLayoutEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
+
+export const Presentation = createContext<
+  (ReturnType<typeof usePreferences> & { owner: string }) | null
+>(null);
+export function usePresentation() {
+  const value = useContext(Presentation);
+  if (!value) throw new Error("Presentation provider missing");
+  return value;
+}
 
 export type Preferences = {
   version: 1;

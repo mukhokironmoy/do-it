@@ -626,6 +626,9 @@ test.describe("Mobile overlays", () => {
         name: "Delete Work",
         exact: true,
       });
+      await page
+        .getByRole("button", { name: "Organize Work", exact: true })
+        .tap();
       await remove.tap();
       const confirmation = page.getByRole("dialog", {
         name: "Delete Work",
@@ -647,7 +650,7 @@ test.describe("Mobile overlays", () => {
       await expect(confirm).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(confirmation).toHaveCount(0);
-      await expect(remove).toBeFocused();
+      await expect(organize).toBeFocused();
       await expect(
         page.getByRole("heading", { name: "Work", exact: true }),
       ).toBeVisible();

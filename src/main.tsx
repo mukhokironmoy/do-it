@@ -33,7 +33,13 @@ function App() {
         ? await api!.auth.signInWithPassword(credentials)
         : await api!.auth.signOut({ scope: "local" });
       if (result.error) throw result.error;
-      if (!credentials) sessionStorage.removeItem("drafts:" + user);
+      if (!credentials) {
+        sessionStorage.removeItem("drafts:" + user);
+        sessionStorage.removeItem("completion-feedback:" + user);
+        for (const key of Object.keys(sessionStorage))
+          if (key.startsWith("task-draft:" + user + ":"))
+            sessionStorage.removeItem(key);
+      }
     } catch {
       setError(
         credentials

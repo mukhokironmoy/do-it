@@ -51,7 +51,6 @@ for (const width of [390, 1280]) {
           await dialog.getByLabel("Label name", { exact: true }).fill("Focus");
           await activate("Add label");
           if (failSync) {
-            await activate("Save details");
             await expect(
               dialog.getByText("Saved", { exact: true }),
             ).toBeVisible();
@@ -75,7 +74,10 @@ for (const width of [390, 1280]) {
             await new Promise((resolve) => setTimeout(resolve, 1500));
             await route.fallback();
           });
-          await activate("Save details");
+
+          await dialog
+            .getByLabel("Description", { exact: true })
+            .fill("Saved during slow reload");
           if (failSync) {
             await expect(dialog.getByRole("alert")).toContainText(
               "Save unconfirmed",

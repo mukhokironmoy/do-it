@@ -1,3 +1,4 @@
+import { revealOrganization } from "./browser-actions";
 import { expect, test } from "@playwright/test";
 import { database, owner } from "./database";
 import type { Item, TaskDetails } from "../src/api";
@@ -108,6 +109,10 @@ for (const width of [390, 1280])
           await page.getByRole("link", { name: "Boards", exact: true }).click();
           const add = async (label: string, title: string) => {
             const input = page.getByLabel(label, { exact: true });
+            if (!(await input.isVisible()) && label === "Board name")
+              await click("New Board");
+            if (!(await input.isVisible()) && label === "List name")
+              await click("Add List");
             await input.fill(title);
             if (width === 390) await click("Add " + label);
             else await input.press("Enter");
@@ -144,6 +149,7 @@ for (const width of [390, 1280])
           await add("List name", "Home queue");
           await click("Work " + suffix);
           const organize = async (title: string) => {
+            await revealOrganization(page, title, width === 390);
             const button = page.getByRole("button", {
               name: "Organize " + title,
               exact: true,
@@ -246,7 +252,10 @@ for (const width of [390, 1280])
             .selectOption({ label: "Home queue" });
           await click("Cancel");
           await expect(
-            page.getByRole("button", { name: "Organize Draft", exact: true }),
+            page.getByRole("button", {
+              name: "Task actions for Draft",
+              exact: true,
+            }),
           ).toBeFocused();
           await page.reload();
           await expect(
@@ -374,7 +383,7 @@ for (const width of [390, 1280])
             .getByLabel("Checklist item", { exact: true })
             .fill("Review notes");
           await click("Add checklist item");
-          await click("Save details");
+
           if (db) {
             await expect(dialog.getByRole("alert")).toBeVisible();
             await expect(
@@ -407,7 +416,7 @@ for (const width of [390, 1280])
             await dialog
               .getByLabel("Description", { exact: true })
               .fill("Draft before revision reload");
-            await click("Save details");
+
             await expect(dialog.getByRole("alert")).toContainText("Conflict");
             let release!: () => void;
             let requested!: () => void;
@@ -423,6 +432,7 @@ for (const width of [390, 1280])
               await route.fallback();
             };
             await page.route("**/rpc/task_details", delay);
+            page.once("dialog", (dialog) => dialog.accept());
             await click("Load current revision and keep input");
             await started;
             await dialog
@@ -430,13 +440,13 @@ for (const width of [390, 1280])
               .fill("Typed while revision was loading");
             release();
             await expect(
-              dialog.getByRole("button", { name: "Save details", exact: true }),
+              dialog.getByLabel("Description", { exact: true }),
             ).toBeEnabled();
             await expect(
               dialog.getByLabel("Description", { exact: true }),
             ).toHaveValue("Typed while revision was loading");
             await page.unroute("**/rpc/task_details", delay);
-            await click("Save details");
+
             await expect(
               dialog.getByText("Saved", { exact: true }),
             ).toBeVisible();
@@ -458,7 +468,7 @@ for (const width of [390, 1280])
           await dialog
             .getByRole("checkbox", { name: "Review notes", exact: true })
             .check();
-          await click("Save details");
+
           await expect(
             dialog.getByRole("button", { name: "Complete Task", exact: true }),
           ).toBeEnabled();
@@ -504,7 +514,7 @@ for (const width of [390, 1280])
           await dialog
             .getByLabel("Reusable label", { exact: true })
             .selectOption("Focus");
-          await click("Save details");
+
           await expect(
             dialog.getByText("Saved", { exact: true }),
           ).toBeVisible();
@@ -513,7 +523,11 @@ for (const width of [390, 1280])
           await expect(
             page.getByRole("button", { name: "Edit", exact: true }),
           ).toHaveCount(0);
-          await click("Undo");
+          const editUndo = page
+            .getByRole("status", { name: "Completion: Edit", exact: true })
+            .getByRole("button", { name: "Undo", exact: true });
+          if (width === 390) await editUndo.tap();
+          else await editUndo.click();
           await expect(
             page.getByRole("button", { name: "Edit", exact: true }),
           ).toBeVisible();

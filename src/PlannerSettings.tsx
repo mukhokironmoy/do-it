@@ -77,15 +77,18 @@ export function ListMapping({
   list,
   state,
   change,
+  disabled = false,
 }: {
   list: Item;
   state: PlannerState;
   change: Planner["change"];
+  disabled?: boolean;
 }) {
   return (
     <label>
       Category for {list.title}
       <select
+        disabled={disabled}
         aria-label={"Category for " + list.title}
         value={
           state.mappings.find((m) => m.list_id === list.id)?.category ?? ""
