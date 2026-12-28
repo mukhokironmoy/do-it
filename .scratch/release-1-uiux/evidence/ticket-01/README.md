@@ -9,7 +9,7 @@ $env:CAPTURE_UIUX='1'
 npm.cmd test -- tests/shell-browser.spec.ts
 ```
 
-Without `CAPTURE_UIUX`, screenshots are ordinary per-test artifacts under ignored `test-results/`. The opt-in capture writes these 42 evidence images. Images are observations, not pixel-golden assertions. See the [ticket](../../issues/01-design-system-shell.md) for command results and review outcome.
+Without `CAPTURE_UIUX`, screenshots are ordinary per-test artifacts under ignored `test-results/`. The opt-in capture writes these 42 evidence images. Images are observations, not pixel-golden assertions. See the [ticket](../../issues/01-design-system-shell.md) for command results and the [code review](review.md) for the Standards/Spec reports.
 
 | Viewport | Light | Dark | Navigation variants |
 | --- | --- | --- | --- |

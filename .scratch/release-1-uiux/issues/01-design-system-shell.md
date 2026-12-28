@@ -4,7 +4,7 @@
 
 **Blocked by:** none within this effort; [Release 1 ticket 11](../../release-1/issues/11-release-acceptance.md) (resolved)
 
-**Status:** claimed
+**Status:** resolved
 
 ## What to build
 
@@ -19,11 +19,11 @@ Use [spec](../spec.md), [UI/UX §§3–4, 12](../../../docs/UI-UX.md) and [proto
 
 ## Acceptance
 
-- [ ] On representative 1440×900, 1280×800, tablet and 390×844, shell has appropriate navigation, active state, reachability and no unwanted body overflow. Collapsed sidebar still usable with keyboard and assistive labels.
-- [ ] Theme selection and preset accents render on actual controls and persist after reload; System responds to OS change; invalid storage safely falls back. Correct contrast/focus/disabled states; no flash or unreadable hardcoded light surfaces on changed components.
-- [ ] Board shortcut opens correct board and direct route reload works; sign-in/out, anonymous protection and saved today behavior unchanged. No unsupported routes or controls.
-- [ ] Drawer/dialog/menu keyboard navigation, focus containment/return, dismissal and mobile hit areas tested; only one modal overlay owns focus.
-- [ ] Record typecheck, lint, targeted browser tests and screenshots/known remaining page-specific gaps. Later tickets continue applying tokens to existing views.
+- [x] On representative 1440×900, 1280×800, tablet and 390×844, shell has appropriate navigation, active state, reachability and no unwanted body overflow. Collapsed sidebar still usable with keyboard and assistive labels.
+- [x] Theme selection and preset accents render on actual controls and persist after reload; System responds to OS change; invalid storage safely falls back. Correct contrast/focus/disabled states; no flash or unreadable hardcoded light surfaces on changed components.
+- [x] Board shortcut opens correct board and direct route reload works; sign-in/out, anonymous protection and saved today behavior unchanged. No unsupported routes or controls.
+- [x] Drawer/dialog/menu keyboard navigation, focus containment/return, dismissal and mobile hit areas tested; only one modal overlay owns focus.
+- [x] Record typecheck, lint, targeted browser tests and screenshots/known remaining page-specific gaps. Later tickets continue applying tokens to existing views.
 
 ## Comments
 
@@ -35,34 +35,54 @@ Use [spec](../spec.md), [UI/UX §§3–4, 12](../../../docs/UI-UX.md) and [proto
 - Typecheck, lint and production build pass. Build reports bundle-size and dependency `use client` directive warnings. Targeted capture/completion and Daily List browser regressions pass at 390/1280 (4 tests). Initial mobile regressions exposed duplicate accessible navigation during drawer activation; fixed with pre-paint modal activation and explicit inert/ARIA-hidden background. Mobile sign-out regression now opens More.
 - Validation still in progress: full final regression and implement-skill two-axis code review. New Playwright shell/preference/focus tests await confirmation of the public browser seam requested under the TDD skill. In-app Browser setup returned “No browser is available”; runtime discovery returned no browsers, so interactive visual checks/screenshots are not yet verified. Do not interpret this ticket as accepted until remaining evidence is recorded.
 
+- 2026-12-28 continuation completed: owner-approved Playwright fallback captured 42 screenshots. Ten new browser acceptance checks pass within the final full run: **96 passed, 2 live-only skipped**. Tests first exposed modal endpoint and focus-return defects; shared containment and explicit native dialog dismissal fixed them. Standards and Spec continuation reviews each report no actionable findings. All five ticket acceptance items are now checked; no later ticket or deployment was started.
+
 ## Answer
 
-Implementation committed as `4e9e65a`; review fixes and this evidence are committed on top. Ticket remains **needs-info**, not resolved; 02 remains blocked by 01. No production deployment or subsequent ticket work occurred. After review fixes, typecheck and lint passed again; `npm.cmd test -- tests/browser.spec.ts tests/data-management-browser.spec.ts` passed all 4 desktop/touch workflows. Standards follow-up review found no concerns with the fixes.
+Ticket 01 is **resolved**. The earlier test-seam and screenshot blockers are cleared by the owner's explicit continuation approval and the completed Playwright fallback. Initial implementation: `4e9e65a` and `6fea5d4`. Browser acceptance, evidence and modal fixes: `d99fae7`; final evidence/status recorded on top.
 
-### Validation
+### Changes
 
-| Acceptance check | Actual evidence / remaining gap |
+- Retained the previously implemented semantic tokens, local Inter, desktop sidebar/compact rail, board shortcuts, mobile Today/Boards/More, navigation drawer and appearance Settings.
+- Added ten acceptance tests in [shell-browser.spec.ts](../../../tests/shell-browser.spec.ts) using the existing database-backed browser seam. No production fixtures or planner mock implementation were added.
+- Added shared Tab/Shift+Tab containment for the navigation, task, organization and deletion dialogs. Explicitly close native task/deletion dialogs before returning control so focus returns to the invoking button. Existing unsaved task-editor Escape protection, save/cancel gates, mutation payloads and deletion impacts remain unchanged.
+- Captured 42 screenshots and inspected representative full-resolution images across all four sizes and both themes. [Evidence index and reproduction instructions](../evidence/ticket-01/README.md).
+
+### Acceptance evidence
+
+| Acceptance check | Result |
 | --- | --- |
-| Responsive shell, navigation, active state and overflow | Existing Chromium browser workflows pass at 390×800 and 1280×800, including body-width checks. Sidebar, tablet rail and internal workspace scroll implemented. 1440×900, tablet, exact 390×844, expanded/collapsed visual review and assistive-label checks remain unverified. |
-| Themes, accents, persistence, System and invalid storage | Versioned owner-local storage validates theme/accent/booleans, clamps list/overview widths and handles malformed/unavailable storage. Preferences apply before workspace paint; System listens to scheme changes. Settings exposes only implemented appearance options. Dedicated browser checks of reload, OS changes, invalid data, contrast/focus and storage failures remain pending; implementation alone is not evidence of passing them. |
-| Board shortcuts, route reload, auth and saved today | Existing complete regression covers Board selection/reload, sign-in/out, anonymous/foreign access, saved plans and rollover. Shortcut links use existing board IDs and query routes. Review fixed invalid/deleted board-ID fallback to match the displayed Board. Dedicated shortcut/New Board checks remain pending. |
-| Modal keyboard/touch/focus behavior | Existing touch/keyboard task and organization workflows pass; mobile regression opens navigation and uses More for sign-out. Native modal drawer has Escape/backdrop/Close dismissal, inert background, first-control focus and deferred return focus. New drawer focus-cycle/Escape/return and mutually-exclusive-overlay checks remain pending. No new context menu or resizer is exposed; page-specific consumers belong to 02/03. |
-| Commands, screenshots and remaining gaps | Fresh baseline and final full suite both **86 passed, 2 skipped** (`npm.cmd test`, 88 discovered). Two skips are credential-dependent live Supabase tests. `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run build` pass. Build warns about bundle size and dependency `use client` directives. Targeted capture/completion and Daily List regression: **4 passed**. Additional affected regression after review fixes recorded below. Screenshots and actual multi-theme visual review unavailable through connected Browser (setup unavailable; discovery empty). |
+| Representative dimensions, navigation, reachability and overflow | Passed at **1440x900, 1280x800, 820x1180 and 390x844** in both Light and Dark. Tests assert no body horizontal or vertical overflow, active Board-ID selection, long names, fourteen shortcut entries and footer reachability. Desktop 240px/56px collapse persists across reload and remains keyboard/accessibly named; tablet uses the 56px rail; phone exposes Today/Boards/More and separate drawer. |
+| Themes, accents, System, storage and contrast | All six Light/Dark x blue/green/purple combinations persist after reload and change actual selected navigation colors. First appearance-frame background is correct after reload; System follows dark/light OS changes while explicit Light remains Light. Malformed JSON, null/array values, unknown versions/values and foreign-owner keys fall back safely. Stored widths clamp to approved ranges. Unavailable preference storage retains usable in-session controls and reports failure. Local Inter loads. Selected navigation, normal surface text and muted copy meet at least 4.5:1 measured text contrast in tested combinations; visible focus is asserted. This is scoped shell verification, not a complete application accessibility certification. |
+| Board routes, auth and saved today | Shortcuts select correct board ID, survive direct-route reload, and fall back consistently for invalid/deleted IDs. New Board focuses real capture. Sign-in/out and private route protection pass at all four sizes. Workspace load/retry and local sign-out failure recovery pass. Existing saved-today, rollover, ownership and independent-session regressions all pass. |
+| Keyboard, dismissal, touch and exclusive modal | Navigation Tab/Shift+Tab wraps, background cannot take focus, Escape/Close/touch backdrop dismiss, and focus returns to More/Menu. Mobile navigation controls tested at 44px minimum height. Organization/deletion cancellation preserves content and returns focus. Task dialog contains focus and returns it on Close. Only one native modal is present; navigation does not remain open behind the task editor. No new context menu/resizer/overview placeholder is exposed; their page-specific consumers remain in 02/03. |
+| Commands, screenshots and remaining page gaps | Typecheck, lint and build pass. Final full regression: **96 passed, 2 skipped** (98 discovered), including all **10** new acceptance tests. Screenshots and visual observations are indexed in the evidence README. Existing page-interior gaps are explicitly documented there for 02/03. |
+
+### Validation commands and limits
+
+- `npm.cmd run typecheck` - passed.
+- `npm.cmd run lint` - passed.
+- `npm.cmd run build` - passed; existing bundle-size and dependency `use client` directive warnings remain.
+- `$env:CAPTURE_UIUX='1'; npm.cmd test` - **96 passed, 2 skipped**, approximately 1.8 minutes. The skips are credential-dependent live Supabase tests; no hosted test or physical-device verification is claimed.
+- Focused failing checks were run before their fixes, then rerun successfully for navigation, task, organization and deletion focus behavior. Existing behavioral assertions were retained. The only earlier regression-flow adjustment is opening More to reach mobile sign-out.
+- The original fresh baseline was **86 passed, 2 skipped**; the ten added tests account for the increase. Auth, API, planner, recurrence, rollover, save/completion ordering, conflict, idempotency, exact Undo and deletion regression suites remain passing.
 
 ### Code review
 
-Reviewed all session commits against baseline `a214c04726696ec8914ed35171388dcf8595122e` using the implement skill's parallel Standards/Spec review.
+Initial implementation review covered `a214c04726696ec8914ed35171388dcf8595122e` onward. Continuation review used fixed point `6fea5d4cc45a0e621c48fbf06605aae108a005a2` and reviewed `d99fae7` in parallel Standards and Spec agents, as required by the implement/code-review skills.
 
 #### Standards
 
-No documented-standard violations or material smell-baseline findings. Reviewer noted the cross-axis board active-state fallback edge case; fixed. Drawer focus return also deferred until the background is interactive again.
+No actionable findings: no documented-standard violations or material baseline smells. Shared focus containment and dismissal were reviewed against the actual controls; no concrete regression found.
 
 #### Spec
 
-No confirmed implementation defects or unrequested scope. Two verification findings remain: dedicated shell/preferences/focus coverage and representative visual/screenshots evidence. Existing regression passing does not establish those acceptance checks.
+No actionable findings. Tests and screenshots cover the stated shell acceptance scope, and changes stay within ticket 01. No domain, planner, API or subsequent-ticket implementation was introduced. Both earlier verification findings are closed by the new evidence.
 
-### Remaining blockers and continuation boundary
+Review totals: **Standards 0; Spec 0**. Final tracker/evidence refresh adds no application behavior.
 
-- The TDD skill at `.agents/skills/tdd/SKILL.md` states: “Test only at pre-agreed seams” and “No test is written at an unconfirmed seam.” The proposed existing Playwright browser seam (navigation, local appearance persistence and overlay focus; database/planning contracts remain in existing regressions) was sent for confirmation and has no answer yet. No new test was written at that unconfirmed seam. Existing regression assertions were preserved; only the deliberately moved mobile sign-out navigation was adjusted.
-- Connected Browser is unavailable. Restore browser access for actual visual inspection/screenshots, or explicitly agree an alternative acceptance capture workflow. No live-project or physical-device verification is claimed.
-- Known page-specific gaps reserved for 02/03: Board/List independent scrolling/resizing and capture/menu redesign; shared editor/autosave/toast refinement; Daily Tasks layout, overview and planner workflows. Existing surfaces receive compatibility token overrides now. No unsupported future routes, dummy command palette, overview trigger or synthetic production data added.
+### Remaining scope
+
+No remaining blocker for ticket 01. Connected interactive Browser was unavailable, but the approved Playwright fallback completed these checks and screenshots. Hosted Supabase and physical-device release checks remain separate gates.
+
+Ticket 02 still owns Board/List independent scrolling/resizing, capture/menu redesign and editor/autosave/full-screen mobile layout. Ticket 03 still owns Daily Tasks/planner layout and the independent overview/right drawer. These visible page-specific gaps do not imply those tickets are done. Stopped after 01; 02-04 and production deployment have not been started.
