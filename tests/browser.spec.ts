@@ -7,12 +7,25 @@ for (const width of [390, 1280])
     test(
       "private capture and task completion at " + width,
       async ({ page }) => {
+        // Hosted acceptance includes many sequential requests across the network.
+        if (process.env.LIVE) test.setTimeout(120_000);
         const db = process.env.LIVE ? null : await database();
         try {
+          // Live projects contain captured work and records from earlier runs.
+          // Keep that condition in the isolated regression workflow too.
+          if (db)
+            await db.rpc(owner, {
+              request_id: crypto.randomUUID(),
+              item_kind: "board",
+              parent: null,
+              title: "Existing Board",
+            });
           await page.setViewportSize({ width, height: 800 });
           let drop = true;
           let dropEdit = true;
           let dropComplete = true;
+          let plannerSync: Promise<void> | undefined;
+          let resumePlannerSync: (() => void) | undefined;
           if (db)
             await page.route("http://127.0.0.1:54321/**", async (route) => {
               const req = route.request();
@@ -73,6 +86,7 @@ for (const width of [390, 1280])
                 dropComplete = false;
                 return route.abort();
               }
+              if (name === "planner") await plannerSync;
               return route.fulfill({ json });
             });
           await page.goto("/");
@@ -148,8 +162,27 @@ for (const width of [390, 1280])
           await organization
             .getByLabel("Name", { exact: true })
             .fill("Personal " + suffix);
+          if (db)
+            plannerSync = new Promise<void>((resolve) => {
+              resumePlannerSync = resolve;
+            });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          if (db) {
+            // The workspace response renames the open dialog before the planner
+            // refetch completes. Its old accessible name disappearing is not a
+            // signal that the save has finished and the dialog has closed.
+            await expect(
+              page
+                .getByRole("dialog", {
+                  name: "Organize Personal " + suffix,
+                  exact: true,
+                })
+                .getByLabel("Name", { exact: true }),
+            ).toBeDisabled();
+            resumePlannerSync!();
+            plannerSync = undefined;
+          }
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           organization = await organize("Personal " + suffix);
           await organization
             .getByLabel("Name", { exact: true })
@@ -158,7 +191,7 @@ for (const width of [390, 1280])
             .getByRole("combobox", { name: "Position", exact: true })
             .selectOption({ label: "Before Work " + suffix });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           organization = await organize("Reading");
           await organization
             .getByLabel("Name", { exact: true })
@@ -191,19 +224,19 @@ for (const width of [390, 1280])
             ).toHaveValue("Research");
           }
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           organization = await organize("Writing");
           await organization
             .getByRole("combobox", { name: "Position", exact: true })
             .selectOption({ label: "Before Research" });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           organization = await organize("Edit");
           await organization
             .getByRole("combobox", { name: "Position", exact: true })
             .selectOption({ label: "Before Draft" });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           organization = await organize("Draft");
           await organization
             .getByLabel("Destination Board")
@@ -227,7 +260,7 @@ for (const width of [390, 1280])
             .getByLabel("Destination List")
             .selectOption({ label: "Home queue" });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           await expect(
             page.getByRole("heading", { name: "Boards", exact: true }),
           ).toBeFocused();
@@ -247,7 +280,7 @@ for (const width of [390, 1280])
             .getByLabel("Destination List")
             .selectOption({ label: "Writing" });
           await click("Save organization");
-          await expect(organization).toHaveCount(0);
+          await expect(page.getByRole("dialog")).toHaveCount(0);
           await click("Work " + suffix);
           await page.reload();
           const queues = page.locator("section[aria-labelledby]");
@@ -317,8 +350,13 @@ for (const width of [390, 1280])
             ).toBeVisible();
           }
           await expect(
-            page.getByLabel("Board selector").getByRole("button").first(),
-          ).toHaveText("Home " + suffix);
+            page
+              .getByLabel("Board selector")
+              .getByRole("button")
+              .filter({
+                hasText: new RegExp(`^(Home|Work) ${suffix}$`),
+              }),
+          ).toHaveText(["Home " + suffix, "Work " + suffix]);
           await expect(page.locator("body")).toHaveJSProperty(
             "scrollWidth",
             width,

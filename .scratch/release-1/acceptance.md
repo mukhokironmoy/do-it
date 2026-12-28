@@ -6,8 +6,9 @@ Baseline: `c69e094511768810629548da60f742f9860c3c21`.
 **Verdict: blocked pending live verification.** Local checks establish the
 application behavior below. They do not establish independent PostgreSQL session
 lock contention, real Supabase Auth/PostgREST/Edge integration or hosted Cron.
-No configured `.env.local`, live test credentials, Supabase CLI or Docker were
-available in this workspace. No deployment was attempted; ticket 12 is unchanged.
+At the initial run no configured live environment was available. The owner has
+since provisioned a disposable Supabase project and deployed the planner for
+acceptance testing; see the follow-up below. Ticket 12 is unchanged.
 
 ## Commands and outcomes
 
@@ -22,7 +23,7 @@ Use `npm.cmd`/`npx.cmd` because PowerShell blocks the `npm.ps1` wrapper.
 | `npx.cmd playwright test tests/release-acceptance.spec.ts --workers=1` | 3 passed: two dated recurring completions; two isolated browser sessions at 390px touch and 1280px keyboard. |
 | `npm.cmd test -- --workers=2` | 79 passed, 2 live tests skipped, 0 failed (2.2 minutes). Includes all API and browser suites. |
 | Clean database migration | Each `database()` fixture creates an empty PGlite PostgreSQL database, installs Auth role/function scaffolding, then applies all ten SQL migrations in filename order. Tests execute application RPCs under anonymous, owner and foreign roles. Passed in the focused and full runs. |
-| Live Supabase suite | Not run: no configured disposable Supabase environment or credentials. The default suite skips the two live tests. |
+| Live Supabase suite | Initial run skipped both live tests. Follow-up: owner reports both live API tests passed; live browser tests need rerunning after test fixes below. |
 
 The browser adapter emulates Auth and HTTP, forwarding application operations to
 the migrated database. It does not emulate application SQL. PGlite serializes
@@ -97,10 +98,10 @@ These are Chromium emulations, not physical laptop/phone or cross-browser eviden
 - Product deferrals: A15-A17 and A20-A22; habits/streak displays in A14 and
   reminder/habit behavior in A18. No history browser/restoration, native widgets,
   alarms or reminders were added.
-- Required ticket 11 live check: provision a disposable Supabase project, apply
-  all migrations, deploy the planner Edge Function, configure the owner and closed
-  registration, then run the documented `LIVE=1` suite with `TEST_EMAIL` and
-  `TEST_PASSWORD` (see README). Verify real Auth/PostgREST and independent sessions.
+- Required ticket 11 live check: rerun the live browser workflows on the provisioned
+  disposable Supabase project with `LIVE=1`, `TEST_EMAIL` and `TEST_PASSWORD`
+  (see README). Retain the reported real Auth/PostgREST and independent completion
+  session evidence below.
   Extend the live check to competing rollover and Refresh as well as completion;
   the existing live tests cover registration/owner capture and completion/Undo.
   A skipped test is not passing release evidence.
@@ -110,3 +111,37 @@ These are Chromium emulations, not physical laptop/phone or cross-browser eviden
 
 No application defect was demonstrated by the completed local acceptance checks.
 The added tests close evidence gaps; they do not remove the live release gates.
+
+## 2026-12-28 live follow-up and browser-test fixes
+
+Owner-reported setup and manual evidence: a disposable `do-it-test` project in
+`eu-west-1`, closed registration, a confirmed provisioned owner, all ten migrations
+applied via SQL Editor, local publishable-key configuration and deployed planner.
+The owner successfully signed in, captured a Board/List/Task, reloaded, signed out
+and signed back in with the captured work retained. This is reported manual
+evidence, not an agent-executed production check.
+
+Owner command:
+`npx.cmd playwright test tests/live.spec.ts tests/browser.spec.ts --workers=1`
+with live mode and test credentials supplied in the owner's terminal.
+Latest reported outcome: 2 live API tests passed, 2 live browser tests failed.
+The API passes cover closed registration, unauthenticated denial, authenticated
+capture/replay and independent-session completion, retry and exact Undo.
+
+The mobile browser failure reproduced locally after seeding an existing Board:
+the test incorrectly expected its Home Board to be first in the entire workspace
+after moving it before its Work Board. The assertion now checks the relative
+Home/Work order for that run, keeping unrelated Boards intact. Both local browser
+variants retain an existing Board as regression coverage.
+
+The reported desktop run exhausted its 30-second limit during organization editing.
+The test now allows 120 seconds in live mode for the sequential hosted requests.
+A controlled planner-response gate also confirms that renaming a Board changes
+the open dialog's accessible name before synchronization and dismissal finish.
+Tests now wait for the dialog itself to close rather than only its old name to
+disappear, preventing premature reopening while the save is pending.
+
+Verification after fixes: focused browser suite 2 passed; typecheck and lint
+passed. Full local suite: 79 passed, 2 live tests skipped, 0 failed. The owner's terminal credentials are not
+available to the agent, so the live rerun is still outstanding. No application
+data was deleted or production deployment performed.

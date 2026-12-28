@@ -23,11 +23,12 @@ completion, exact Undo and reload without reallocation.
 Typecheck, lint and production build passed. Full suite: 79 passed, 2 live tests
 skipped, 0 failed. All ten migrations applied to clean local test databases.
 
-The release remains blocked. Clean local PGlite migrations and authenticated-role
-RPC/browser checks are available; real Supabase Auth/PostgREST/Edge integration
-and independent database-session contention are not verified. No live configuration,
-credentials, Supabase CLI or Docker were available. The first and third criteria
-remain open until those checks run against a provisioned disposable environment.
+The release remains blocked. The owner has now provisioned a disposable live
+Supabase project and reports both live API tests passing, including independent
+completion sessions. Live browser checks need rerunning after the test fixes
+described in the acceptance report. Independent rollover/Refresh contention still
+needs live verification. The first and third criteria remain open until the
+remaining checks pass.
 Physical-device and production verification belong to ticket 12, which remains
 blocked by this ticket and was not started.
 
@@ -38,3 +39,9 @@ blocked by this ticket and was not started.
 - 2026-12-27: Local acceptance work recorded in `../acceptance.md`. Changed status
   to ready-for-human for the missing live environment; do not treat skips as passes
   or this ticket as resolved. Stopped after ticket 11.
+- 2026-12-28: Owner reports manual live capture/reload/sign-in persistence and two
+  passing live API tests. Fixed browser-test assumptions about an empty workspace,
+  renamed dialog dismissal and the total hosted-workflow time limit. Local
+  regression covers pre-existing Boards and delayed planner synchronization.
+  Await live browser rerun and remaining planner concurrency checks; status stays
+  ready-for-human. UI/UX redesign and ticket 12 have not been started.
