@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, NavLink, Routes, Route } from "react-router";
+import { BrowserRouter, Routes, Route } from "react-router";
 import {
   QueryClient,
   QueryClientProvider,
@@ -9,6 +9,7 @@ import {
 import { api, rpc, type Item } from "./api";
 import { Boards } from "./Boards";
 import { DailyTasks } from "./DailyTasks";
+import { ApplicationShell } from "./Shell";
 import "./style.css";
 
 function App() {
@@ -103,57 +104,40 @@ function Workspace(props: WorkspaceProps) {
   );
 }
 function Shell({ user, signOut, busy, error }: WorkspaceProps) {
-  const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey: ["workspace"],
     queryFn: () => rpc<Item[]>("workspace"),
     retry: 1,
   });
   return (
-    <>
-      <header className="flex flex-wrap items-center gap-4 bg-white px-[5vw] py-4">
-        <strong>◈ DO IT</strong>
-        <button
-          className="sm:hidden"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          Menu
-        </button>
-        <nav
-          onClick={() => setOpen(false)}
-          className={
-            "order-last w-full sm:order-none sm:flex sm:w-auto " +
-            (open ? "flex" : "hidden")
-          }
-        >
-          <NavLink to="/">Daily Tasks</NavLink>
-          <NavLink to="/boards">Boards</NavLink>
-        </nav>
-        <button className="ml-auto secondary" disabled={busy} onClick={signOut}>
-          Sign out
-        </button>
-      </header>
-      <main className="px-[5vw] py-8">
-        {error && <p role="alert">{error}</p>}
-        {query.isPending && <p role="status">Loading workspace…</p>}
-        {query.isError && (
-          <p role="alert">
-            Could not load workspace. Check access and connection.{" "}
-            <button onClick={() => query.refetch()}>Retry</button>
-          </p>
-        )}
-        {query.data && (
-          <Routes>
-            <Route
-              path="/boards"
-              element={<Boards user={user} items={query.data} />}
-            />
-            <Route path="*" element={<DailyTasks items={query.data} />} />
-          </Routes>
-        )}
-      </main>
-    </>
+    <ApplicationShell
+      owner={user}
+      items={query.data ?? []}
+      signOut={signOut}
+      busy={busy}
+      feedback={
+        <>
+          {error && <p role="alert">{error}</p>}
+          {query.isPending && <p role="status">Loading workspace…</p>}
+          {query.isError && (
+            <p role="alert">
+              Could not load workspace. Check access and connection.{" "}
+              <button onClick={() => query.refetch()}>Retry</button>
+            </p>
+          )}
+        </>
+      }
+    >
+      {query.data && (
+        <Routes>
+          <Route
+            path="/boards"
+            element={<Boards user={user} items={query.data} />}
+          />
+          <Route path="*" element={<DailyTasks items={query.data} />} />
+        </Routes>
+      )}
+    </ApplicationShell>
   );
 }
 createRoot(document.getElementById("root")!).render(

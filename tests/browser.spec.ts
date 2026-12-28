@@ -517,6 +517,7 @@ for (const width of [390, 1280])
           await expect(
             page.getByRole("button", { name: "Edit", exact: true }),
           ).toBeVisible();
+          if (width === 390) await click("More");
           await click("Sign out");
           await expect(page.getByLabel("Password")).toBeVisible();
           await page.reload();

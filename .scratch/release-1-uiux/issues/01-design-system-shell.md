@@ -4,7 +4,7 @@
 
 **Blocked by:** none within this effort; [Release 1 ticket 11](../../release-1/issues/11-release-acceptance.md) (resolved)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## What to build
 
@@ -24,3 +24,11 @@ Use [spec](../spec.md), [UI/UX §§3–4, 12](../../../docs/UI-UX.md) and [proto
 - [ ] Board shortcut opens correct board and direct route reload works; sign-in/out, anonymous protection and saved today behavior unchanged. No unsupported routes or controls.
 - [ ] Drawer/dialog/menu keyboard navigation, focus containment/return, dismissal and mobile hit areas tested; only one modal overlay owns focus.
 - [ ] Record typecheck, lint, targeted browser tests and screenshots/known remaining page-specific gaps. Later tickets continue applying tokens to existing views.
+
+## Comments
+
+- 2026-12-28: Claimed ticket 01 only. Required spec/map, UI/UX, prototype, glossary and ADRs read before code changes. Starting commit: `a214c04726696ec8914ed35171388dcf8595122e`.
+- Fresh unchanged baseline: `npm.cmd test` — 86 passed, 2 live-only tests skipped (88 discovered). PowerShell blocks `npm.ps1`; commands use `npm.cmd` without changing execution policy.
+- Implemented sidebar/board-ID shortcuts/New Board focus, tablet rail, mobile bottom navigation and native left drawer, appearance Settings, validated versioned owner/device-local preferences and local Inter assets extracted from the supplied prototype. Existing auth, QueryClient, server APIs and planning logic retained. No subsequent ticket or deployment started.
+- Typecheck, lint and production build pass. Build reports bundle-size and dependency `use client` directive warnings. Targeted capture/completion and Daily List browser regressions pass at 390/1280 (4 tests). Initial mobile regressions exposed duplicate accessible navigation during drawer activation; fixed with pre-paint modal activation and explicit inert/ARIA-hidden background. Mobile sign-out regression now opens More.
+- Validation still in progress: full final regression and implement-skill two-axis code review. New Playwright shell/preference/focus tests await confirmation of the public browser seam requested under the TDD skill. In-app Browser setup returned “No browser is available”; runtime discovery returned no browsers, so interactive visual checks/screenshots are not yet verified. Do not interpret this ticket as accepted until remaining evidence is recorded.

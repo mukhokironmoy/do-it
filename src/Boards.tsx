@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { rpc, type Item, type TaskDetails } from "./api";
@@ -136,6 +136,12 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
     },
   });
   const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("new") === "1")
+      document
+        .querySelector<HTMLInputElement>('input[aria-label="Board name"]')
+        ?.focus();
+  }, [params]);
   const boards = items.filter((i) => i.kind === "board");
   const current = boards.find((i) => i.id === params.get("board")) ?? boards[0];
   const lists = items.filter((i) => i.parent_id === current?.id);
