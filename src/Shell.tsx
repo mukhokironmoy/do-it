@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import type { Item } from "./api";
 import { usePreferences } from "./preferences";
+import { containModalFocus } from "./dialog";
 
 // Native top-layer modal supplies focus containment, Escape and inert background.
 // A single shell overlay slot can be shared with the overview in ticket 03.
@@ -33,6 +34,7 @@ export function Drawer({
       className="navigation-drawer"
       aria-label={title}
       aria-modal="true"
+      onKeyDown={containModalFocus}
       onCancel={(event) => {
         event.preventDefault();
         close();

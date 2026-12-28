@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails, type Label } from "./api";
 import { TaskDates } from "./TaskDates";
+import { containModalFocus } from "./dialog";
 
 export type CompleteTask = (task: Item) => void;
 export function TaskCard({
@@ -105,6 +106,10 @@ function TaskEditor({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  function dismiss() {
+    dialog.current?.close();
+    close();
+  }
   const query = useQuery({
     queryKey: ["task", id],
     queryFn: () => rpc<TaskDetails>("task_details", { input: { id } }),
@@ -114,6 +119,7 @@ function TaskEditor({
   return (
     <dialog
       ref={dialog}
+      onKeyDown={containModalFocus}
       onCancel={(e) => {
         e.preventDefault();
       }}
@@ -132,11 +138,11 @@ function TaskEditor({
         <Editor
           key={id}
           initial={query.data}
-          close={close}
+          close={dismiss}
           complete={complete}
         />
       ) : (
-        <button onClick={close}>Close</button>
+        <button onClick={dismiss}>Close</button>
       )}
     </dialog>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item } from "./api";
 import { DeleteItem } from "./DeleteItem";
+import { containModalFocus } from "./dialog";
 
 export function Organization({ item, items }: { item: Item; items: Item[] }) {
   const [open, setOpen] = useState(false);
@@ -109,6 +110,7 @@ function Editor({
   return (
     <dialog
       ref={dialog}
+      onKeyDown={containModalFocus}
       aria-label={"Organize " + item.title}
       onCancel={(e) => {
         e.preventDefault();

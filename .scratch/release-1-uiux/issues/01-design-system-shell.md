@@ -4,7 +4,7 @@
 
 **Blocked by:** none within this effort; [Release 1 ticket 11](../../release-1/issues/11-release-acceptance.md) (resolved)
 
-**Status:** needs-info
+**Status:** claimed
 
 ## What to build
 
@@ -26,6 +26,8 @@ Use [spec](../spec.md), [UI/UX §§3–4, 12](../../../docs/UI-UX.md) and [proto
 - [ ] Record typecheck, lint, targeted browser tests and screenshots/known remaining page-specific gaps. Later tickets continue applying tokens to existing views.
 
 ## Comments
+
+- 2026-12-28 continuation: Owner approved completing the proposed Playwright browser seam and screenshot fallback. Resumed ticket 01 only from `6fea5d4`; testing visible shell navigation, owner-local appearance preferences, responsive layout and overlay focus through the existing database-backed browser harness. Prior verification blockers below are historical and will be superseded by the continuation results.
 
 - 2026-12-28: Claimed ticket 01 only. Required spec/map, UI/UX, prototype, glossary and ADRs read before code changes. Starting commit: `a214c04726696ec8914ed35171388dcf8595122e`.
 - Fresh unchanged baseline: `npm.cmd test` — 86 passed, 2 live-only tests skipped (88 discovered). PowerShell blocks `npm.ps1`; commands use `npm.cmd` without changing execution policy.

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item } from "./api";
+import { containModalFocus } from "./dialog";
 
 type Impact = {
   id: string;
@@ -20,6 +21,10 @@ export function DeleteItem({ item, close }: { item: Item; close: () => void }) {
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  function dismiss() {
+    dialog.current?.close();
+    close();
+  }
   const preview = useQuery({
     queryKey: ["deletion-impact", item.id],
     queryFn: () =>
@@ -36,7 +41,7 @@ export function DeleteItem({ item, close }: { item: Item; close: () => void }) {
         client.invalidateQueries({ queryKey: ["planner"] }),
         client.invalidateQueries({ queryKey: ["task"] }),
       ]);
-      close();
+      dismiss();
       document.getElementById("boards-heading")?.focus();
     },
   });
@@ -44,11 +49,12 @@ export function DeleteItem({ item, close }: { item: Item; close: () => void }) {
   return (
     <dialog
       ref={dialog}
+      onKeyDown={containModalFocus}
       aria-label={"Delete " + item.title}
       className="m-auto max-h-[90vh] w-[min(30rem,95vw)] overflow-y-auto rounded-xl p-5"
       onCancel={(e) => {
         e.preventDefault();
-        if (!deletion.isPending) close();
+        if (!deletion.isPending) dismiss();
       }}
     >
       <div className="grid gap-3">
@@ -123,7 +129,7 @@ export function DeleteItem({ item, close }: { item: Item; close: () => void }) {
             </button>
           </div>
         )}
-        <button disabled={deletion.isPending} onClick={close}>
+        <button disabled={deletion.isPending} onClick={dismiss}>
           Cancel deletion
         </button>
       </div>
