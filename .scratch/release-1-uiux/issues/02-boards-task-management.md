@@ -1,0 +1,28 @@
+# 02: Boards and shared task management
+
+**Type:** implementation
+
+**Blocked by:** 01
+
+**Status:** ready-for-agent
+
+## What to build
+
+Use [spec](../spec.md), [UI/UX §§5–6, 12–14](../../../docs/UI-UX.md), [prototype](../../../docs/prototype.html) and original feedback. Relevant files: `src/Boards.tsx`, `src/Task.tsx`, `src/TaskDates.tsx`, `src/Organization.tsx`, `src/DeleteItem.tsx`, `src/api.ts`. Reuse capture, organize, change_task, exact Undo, task_details and safe deletion operations; keep authoritative data and recurrence/date warnings.
+
+- Boards: compact scrollable board selector + sidebar shortcuts, selected Board header and accessible Add List/New Board controls outside overflow. Put organization actions in anchored contexts/settings. Workspaces extend to bottom; per-list resize/persist/clamp and independent vertical scrolling, horizontal board scrolling. Headers show name/count, Regular/Daily and category or Unmapped; preserve daily allowance and cycle boundary settings, no fake habit badge. Keep working board/list create, rename, reorder, configured mapping/type and safe delete. Verify existing organization RPC for cross-board List move before exposing; preserve origin/history and compatible metadata. Accessible movement alternatives for pointer/touch/keyboard.
+- Compact capture top AND bottom in each list; title-only, Enter submits/appends regardless of entry placement, Escape cancels, rapid repeat, retry preserves text/UUID, prevents duplicate submission; add controls reachable even when many lists/boards. Shared Add Task path chooses source list (board context). No duplicate writes on failed response.
+- Shared task cards/rows with title, completion, named coloured label chips, optional priority, description indicator only, checklist progress, independent dual dates and mandatory/rotational indicators; persistent task menu on touch, hover/focus on desktop without shifts. Context actions reuse existing movement, move-to-top/bottom, edit, delete, placement and completion operations; maintain date/recurrence conversion warnings. Keep source data, task identity and actual occurrence, not cloned client state.
+- Centered editor desktop (max ~760px per spec), full-screen mobile; title/description/subtasks and properties, source and date/occurrence context, labels, priority, recurrence kind and independent deadline/commitment fields. Preserve editing definition versus occurrence progress. Completion blocked on incomplete required subtasks; last checkbox does not auto-complete parent. Support existing move/delete confirmation and error/retry paths.
+- Autosave replaces explicit Save for valid task edits. Use coalesced/debounced valid draft, serialize per task, immutable in-flight payload and stable idempotency key for retry, advance revision from confirmed response and distinguish newer user edits from sent payload. Do not overwrite unsent input on refetch or auto-resolve revision conflict with last-write-wins. Validate title and complete time intervals; do not save incomplete invalid fields. Show Saving/Saved/Failed/conflict with retry/reload and explicit overwrite only where existing contract supports it. Close/Escape/route change/completion must not discard dirty or unconfirmed changes; flush safely or retain recoverable draft and gate completion on confirmed valid revision. Do not lose previously tested slow-reload completion behavior.
+- Completion: ordinary leaves active queue; completed daily occurrence in collapsible section (today/cycle state as supported, not definition removal); Undo toast 5 seconds from confirmed completion, target exact completion ID, separate independent toasts for rapid completions; pending/failed Undo remains recoverable and does not disappear merely because timer elapsed. Do not impose new server expiry; preserve existing completion recovery.
+- Duplication: follow decision register in [spec](../spec.md); no fake action or unapproved multi-step partial write. Do not add List duplication. Keep current safe cascade confirmation; not later history preservation.
+
+## Acceptance
+
+- [ ] Create/rename/select/reorder Boards and Lists, map/unmap, configure type/allowance/boundary, move tasks across Lists/Boards (with warnings), validate supported List movement, cancel delete/convert (no change), and confirm delete with actual preview. Verify persisted state on reload and no accidental queue reorder on capture.
+- [ ] Capture from either end, repeatedly and under failed/lost response; entries append exactly once, failure draft remains. Resizing and independent scrolling persist, dragging across lists works and menu/keyboard/touch alternative is available; long names/cards wrap, controls stay reachable.
+- [ ] Both themes and mobile full-screen editor visually verified; card metadata accurate; context menu reachable with pointer, keyboard and touch.
+- [ ] Write browser tests for autosave fast consecutive edits, pending save + close/complete, invalid title/window, lost response retry, stale revision/conflict and two views reloading; existing completion/checklist/date/recurrence tests still pass. No new occurrence on retry, no outdated revision used.
+- [ ] Complete regular and recurring work, verify exact 5-second Undo UI, independent completion/Undo incl. slow or failed recovery, no lost progress and correct state after refresh/reload. Completed daily definitions remain.
+- [ ] Run typecheck, lint and targeted board/organization/completion/data-management/save-completion browser/API suites; record evidence and unresolved conditional issues; do not resolve on a functional regression.

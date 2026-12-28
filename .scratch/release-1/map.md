@@ -23,5 +23,5 @@
 
 | [11: Cross-device reliability and Release 1 acceptance](issues/11-release-acceptance.md) | resolved | Typecheck, lint, build and 86 local tests pass; owner reports 7 targeted live checks and manual Phases 8–10 passing. Save/completion and retry defects fixed. Evidence and deployment limitations in [acceptance.md](acceptance.md). |
 
-Stopped after ticket 11. Its dependency for ticket 12 is satisfied; deployment has not started. The owner wants a separate UI/UX improvement ticket before ticket 12. Existing earlier-ticket notes describe verification available when those tickets were closed; ticket 11 records the subsequent integrated live evidence.
+Stopped after ticket 11; deployment has not started. The owner approved a separate [Release 1 pre-deployment UI/UX effort](../release-1-uiux/map.md). Complete its four tickets and acceptance gate before starting [ticket 12](issues/12-deploy-verify.md). The original ticket 11 dependency remains satisfied; the external UI/UX acceptance dependency is open. Existing earlier-ticket notes describe verification available when those tickets were closed; ticket 11 records the subsequent integrated live evidence.
 
