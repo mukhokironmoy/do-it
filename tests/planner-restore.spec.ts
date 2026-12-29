@@ -4,7 +4,7 @@ import { owner } from "./database";
 
 for (const recurring of [false, true])
   test(`D09 ${recurring ? "rotational" : "ordinary"} restore retains identity, charge and sequence across replay and refresh`, async () => {
-    const f = await rotationFixture(["A"], [1, 0]);
+    const f = await rotationFixture(["A"], [1, 0, 0]);
     try {
       if (recurring)
         await f.db.rpc(
@@ -20,9 +20,33 @@ for (const recurring of [false, true])
           },
           "organize",
         );
+      await f.change({
+        action: "template",
+        id: f.template,
+        title: "Day",
+        blocks: f.blocks.map((block, index) =>
+          index === 2 ? { ...block, excluded: [f.lists[0]] } : block,
+        ),
+      });
       const initial = await f.call({ action: "ensure" });
       const assignment = initial.plan!.assignments[0];
+      expect(assignment.origin).toBe("automatic");
+      expect(assignment.task.recurrence).toBe(recurring ? "rotational" : null);
       await f.change({ action: "remove", task_id: assignment.task_id });
+      await expect(
+        f.change({
+          action: "move",
+          task_id: assignment.task_id,
+          block_id: f.blocks[2].id,
+        }),
+      ).rejects.toThrow("Incompatible Block");
+      expect(
+        (await f.call({ action: "read" })).plan!.assignments[0],
+      ).toMatchObject({
+        id: assignment.id,
+        disposition: "postponed",
+        block_id: null,
+      });
       const restore = {
         action: "move",
         task_id: assignment.task_id,

@@ -58,3 +58,15 @@ Owner approval requested: permit a narrow backend validation change/migration to
 - Added the executable skipped-mandatory rejection contract with the documented expected-failure marker.
 - Typecheck, lint and build passed after the diagnostic tests. Build retains existing bundle-size and dependency directive warnings.
 - Full final suite and post-commit Standards/Spec review results will be appended below. Hosted tests require credentials; no live, physical-device or new visual UI acceptance is claimed.
+
+### Post-commit review
+
+Reviewed diagnostic commit `1020b79` against the pinned fixed point in independent fresh Standards and Spec agents, as required by the implement skill.
+
+#### Standards
+
+No findings. Tests use the established public RPC seam/fixture. The expected-failure marker follows successful setup assertions; ticket/map accurately retain needs-info and incomplete acceptance. No actionable baseline smells.
+
+#### Spec
+
+One limited diagnostic finding: a random nonexistent destination did not prove rejection of an existing Block incompatible with the source List. Added a real third Block excluding the source List, asserted `Incompatible Block`, then read back the same assignment still postponed with no destination. Added explicit ordinary/rotational and automatic-origin setup assertions. The reviewer confirmed the D09 stop is required and the wider UI remains honestly unimplemented. Final re-review and validation follow below.
