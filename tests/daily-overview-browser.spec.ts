@@ -5,6 +5,9 @@ import { openOverview, closeOverview } from "./browser-actions";
 import { owner } from "./database";
 import { mkdirSync } from "node:fs";
 
+test.beforeEach(() =>
+  test.skip(!!process.env.LIVE, "Uses isolated migrated test database"),
+);
 test.setTimeout(60_000);
 
 test("a lost restore response retries the same request and preserves its assignment without refilling", async ({
@@ -57,7 +60,11 @@ test("a lost restore response retries the same request and preserves its assignm
       .getByRole("button", { name: "Retry planner save", exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("dialog", { name: "Daily Overview", exact: true }).getByLabel("Planner save status", { exact: true })).toHaveText("Plan saved.");
+    await expect(
+      page
+        .getByRole("dialog", { name: "Daily Overview", exact: true })
+        .getByLabel("Planner save status", { exact: true }),
+    ).toHaveText("Plan saved.");
     expect(requests).toHaveLength(2);
     expect(requests[0]).toEqual(requests[1]);
     await closeOverview(page);

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** claimed
+**Status:** resolved
 
 ## What to build
 
@@ -21,25 +21,26 @@ Use [spec](../spec.md), [UI/UX §§7–9, 12–14](../../../docs/UI-UX.md), [pro
 
 ## Acceptance
 
-- [ ] Daily Tasks opens to actual today, reload without reallocation; vertical/columns preserve order and state, collapse and preference restore. Progress uses real assignments and tested excluded/dedup cases, mandatory outside N and rotational inside N, manual additions beyond N.
-- [ ] Add existing work through List-first picker; move/reorder using pointer/touch and menu/keyboard; postponement to next/specific compatible block and tomorrow respectively, distinct Skip today. Verify unchanged planner/queue/charge identity after reload and refresh twice.
-- [ ] Restore eligible postponed ordinary and rotational assignments via same persisted identity, preserving charge and sequence, with no duplicate/refill; reject incompatible destination, completed/skipped, non-today and conflicting/retried requests. If owner declines or API cannot support, document and do not expose.
-- [ ] Template create/edit/delete, weekday defaults, date override, blank plan, N numeric, contributing List order/exclusions, cancel no mutation and explicit dated apply work; switching templates preserves completed/manual facts as existing semantics. Test N change and removal under approved scope and confirm no source deletion.
-- [ ] Past saved days read-only for planning and show real dispositions. Future template/dated work without future ordinary allocation or cursor change; future dated early completion still supported as existing contract.
-- [ ] Desktop overview independently scrolls/resizes/collapses; mobile drawer and main plan easy to access; schedule/missed/overdue/overlaps and dual-date dedup remain correct, postponed task opens real editor.
-- [ ] Run typecheck, lint and relevant planner, rotation, refresh, daily, schedule, rollover and browser suites; retain all tested reliability/owner-local date semantics. Record results and decision-register gaps.
+- [x] Daily Tasks opens to actual today, reload without reallocation; vertical/columns preserve order and state, collapse and preference restore. Progress uses real assignments and tested excluded/dedup cases, mandatory outside N and rotational inside N, manual additions beyond N.
+- [x] Add existing work through List-first picker; move/reorder using pointer/touch and menu/keyboard; postponement to next/specific compatible block and tomorrow respectively, distinct Skip today. Verify unchanged planner/queue/charge identity after reload and refresh twice.
+- [x] Restore eligible postponed ordinary and rotational assignments via same persisted identity, preserving charge and sequence, with no duplicate/refill; reject incompatible destination, completed/skipped, non-today and conflicting/retried requests. If owner declines or API cannot support, document and do not expose.
+- [x] Template create/edit/delete, weekday defaults, date override, blank plan, N numeric, contributing List order/exclusions, cancel no mutation and explicit dated apply work; switching templates preserves completed/manual facts as existing semantics. Test N change and removal under approved scope and confirm no source deletion.
+- [x] Past saved days read-only for planning and show real dispositions. Future template/dated work without future ordinary allocation or cursor change; future dated early completion still supported as existing contract.
+- [x] Desktop overview independently scrolls/resizes/collapses; mobile drawer and main plan easy to access; schedule/missed/overdue/overlaps and dual-date dedup remain correct, postponed task opens real editor.
+- [x] Run typecheck, lint and relevant planner, rotation, refresh, daily, schedule, rollover and browser suites; retain all tested reliability/owner-local date semantics. Record results and decision-register gaps.
 
 ## Comments
-
-- 2026-12-29: Owner approved the narrow backend guard in a new migration and resuming all ticket 03 work. Existing browser/API seams remain confirmed. Review fixed point for resumed work: `84ed85d`. No unrelated scheduler work, ticket 04 or deployment authorized.
 
 - 2026-12-29: Owner explicitly authorized ticket 03 only, overriding the earlier stop-after-02 instruction. Claimed before changes; clean fixed point `138ff43bcaec59f8b06a9597d63455a9bcc60af3` on `main`. Read implement/TDD/code-review skills, required spec/map/UI-UX/prototype, tracker/triage/domain instructions, glossary, ADRs, planner migrations and edge wrapper. Owner confirmed existing Playwright browser and API/RPC test seams.
 - 2026-12-29: Fresh baseline typecheck/lint passed. Full baseline: 109 passed, 2 live-only skipped, 1 mobile browser timeout at `browser.spec.ts:520` waiting for Saved near the 30-second overall limit. Focused unchanged browser rerun with one worker: both 390px and 1280px passed. No tests or timeouts changed to conceal this result.
 - 2026-12-29: D09 API test written and executed before application changes. Ordinary restoration passed; skipped mandatory rejection failed with “Received promise resolved instead of rejected”. Returned assignment disposition changed from `skipped` to `active` while `task.skipped` stayed true. Per the ticket's explicit API gate and milestone D09, stopped application implementation and set needs-info. No production code, migrations, subsequent tickets or deployment changed.
 
+- 2026-12-29: Owner approved the narrow backend guard in a new migration and resuming all ticket 03 work. Existing browser/API seams remain confirmed. Review fixed point for resumed work: `84ed85d`. No unrelated scheduler work, ticket 04 or deployment authorized.
+- 2026-12-29: Completed ticket 03 implementation and all local acceptance. Final full suite: 128 passed, 2 live-only skips; typecheck/lint/build passed. Standards finding fixed and re-reviewed; Spec has no findings. Resolved 03; no 04 work or deployment started.
+
 ## Answer
 
-Implementation resumed after the owner's explicit approval below. The initial diagnostic outcome is preserved as history; current status is claimed pending final validation and post-commit review.
+Resolved after the approved new migration, ticket 03 UI implementation, final regression and two-axis code review. The initial diagnostic gate is preserved below as history; current acceptance evidence is recorded at the end.
 
 ### Initial diagnostic outcome (before owner approval)
 
@@ -101,7 +102,7 @@ Desktop overview is visible by default, resizable/clamped 260–480px, collapsib
 
 New acceptance tests cover UI flows, effective progress with mandatory/rotational/manual extras and exclusions, schedule precedence, restored identity and replay, N/removal/source capture, pointer cancellation, saved preference geometry, dense independent scrolling, nested editor Escape and real application screenshots. Existing tests were adapted for dialogs/menus and mobile overview placement while retaining their domain assertions. The source-List link focuses the actual List on Boards. Menu dismissal now ignores queued scroll events when its anchor has not moved.
 
-Final full-suite, visual evidence and independent review results will be recorded after completion. D06 lowering-N policy, D08 general manual-only Blocks and D10 duplication retain the milestone safe baseline; no new scheduler policies or later features are introduced. Ticket 04 and deployment are untouched.
+Final full-suite, visual evidence and independent review results are recorded below. D06 lowering-N policy, D08 general manual-only Blocks and D10 duplication retain the milestone safe baseline; no new scheduler policies or later features are introduced. Ticket 04 and deployment are untouched.
 
 ### Implementation review and fixes
 
@@ -118,3 +119,27 @@ No actionable findings. The persistent ApplicationShell header supplies shared A
 Additional visual check: long-title hit areas overlapped the drag handle. The geometry assertion failed first; the handle now occupies the source row with reserved space. Vertical full-width correction likewise had a failing geometry assertion before its fix. The first broad run found two active-row selectors counting the newly retained completed section; those selectors now target active rows, additionally assert Completed visibility, and keep all no-refill/identity checks.
 
 Pre-review-fix full run at `e183102`: typecheck/lint/build passed, **128 tests passed, 2 credential-dependent skips**, no expected failures (130 discovered). Final post-fix suite and reviewer confirmations follow below.
+
+### Final acceptance evidence
+
+| Acceptance | Verification |
+| --- | --- |
+| Actual today, saved allocations and progress | `planner-reliability.spec.ts`, `release-acceptance.spec.ts`, `daily-ui-browser.spec.ts`: independent launch/focus/reconnect/reload preserve the saved plan; Block progress includes effective completion and manual extras, excludes skips/postponement and dual-date Schedule precedence; mandatory outside N and rotational inside N. No fictional completed Schedule denominator. |
+| Placement, reorder and postponement | `daily-ui-browser.spec.ts`, `refresh.spec.ts`, `daily-browser.spec.ts`: List-first confirmation, explicit-source capture/placement, pointer reorder/cross-Block drop/Escape cancellation, up/down and touch/keyboard menus, next/specific Block movement versus tomorrow, distinct Skip today, source List navigation/focus; original queue/charge/sequence survive reload and two refreshes. |
+| Restore and backend guard | `planner-restore.spec.ts`, `daily-overview-browser.spec.ts`, planner reliability suites: ordinary/rotational restore preserves assignment/occurrence/charge/sequence and rejects existing excluded-List destination, invalid/future/completed work, conflicting request reuse and stale revisions. Skipped mandatory moves now reject without any saved-state/revision change on repeated attempts. Earlier successful receipt replay after a later skip does not reactivate. Mobile lost-response restore retries identical payload/UUID without refill/duplication. |
+| Templates and dated planning | `planner-browser.spec.ts`, `template-ui-browser.spec.ts`, `planner.spec.ts`, `refresh.spec.ts`, dated UI check: CRUD, defaults/override/blank, categories, List order/exclusions, invalid negative/fractional N rejection, zero target, Save/Cancel versus dated Apply/Cancel, unchanged reusable snapshot on dated edits, template replacement preservation, confirmed/cancelled Block removal and no source deletion. Lower N preserves current original-charge reconciliation as required by D06. |
+| History and future | `rollover-browser.spec.ts`, `rollover.spec.ts`, `schedule.spec.ts`, new date-navigation UI checks: actual saved past assignments/dispositions and disabled planning/completion, missing past plans remain missing, future structure/dated work only without ordinary allocation/cursor changes, existing early dated completion and rollover/downtime contract retained. |
+| Overview, Schedule and responsive UI | `daily-overview-browser.spec.ts`, `daily-ui-browser.spec.ts`, `schedule-browser.spec.ts`, `schedule.spec.ts`: independent dense main/overview scrolling, retained main scroll, right drawer and single overlay focus, source/shared editor, collapse/section/layout persistence, resize clamps and keyboard/pointer operation, real pending counts, overlaps/Missed/overdue and dual-date dedup. Nested editor Escape preserves the mobile overview. |
+| Regression, accessibility and visuals | Full suite includes every existing API/browser suite; focused checks prove persistent polite save announcement survives Apply and nested Restore closure, and title/drag hit areas do not overlap. [Evidence index](../evidence/ticket-03/README.md) contains 38 real application captures at 390/820/1280/1440px, Light/Dark, Plan/Templates/Overview and populated/editor states. |
+
+### Final verification and review
+
+- `npm.cmd run typecheck`: passed on final application code and final test changes.
+- `npm.cmd run lint`: passed.
+- `npm.cmd run build`: passed; existing bundle-size/dependency directive warnings retained. [Build log](../evidence/ticket-03/build.log).
+- `npm.cmd test -- --workers=3`: **128 passed, 2 skipped, 130 discovered**, approximately 3.8 minutes, on final application commit `80acfd4`. **No expected failures remain.** [Full suite log](../evidence/ticket-03/full-suite.log).
+- Review-fix checks passed: saved announcement after modal close, lost-response restore, dense scroll/width/hit-area geometry at 390/1280, pointer reorder/cancel. Final desktop pointer-resize and LIVE isolation checks are recorded in the evidence index.
+- `git diff --check`: passed.
+- Final Standards re-review through `80acfd4`: prior P2 save-announcement finding closed, **0 open violations or actionable smells**. Final Spec re-review: **0 findings**. Both also reviewed the final LIVE-isolation and pointer-resize test follow-up without findings. Totals: **Standards 1 fixed (P2), 0 open; Spec 0**.
+
+The narrow migration and UI implementation are committed (`e183102`, `80acfd4`), followed by the final evidence/tracker commit. Existing migrations and selector algorithms were not modified. D06 lowering-N policy, D08 general manual-only Blocks and D10 duplication retain the approved safe baseline. No remaining ticket 03 blocker. Hosted credentials/independent contention and physical-device verification are not claimed and remain external integrated/release gates. **Stopped after 03; ticket 04 and production deployment were not started.**

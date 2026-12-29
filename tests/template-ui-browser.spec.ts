@@ -2,6 +2,10 @@ import { test, expect } from "@playwright/test";
 import { rotationFixture } from "./rotation-fixture";
 import { connectBrowser } from "./browser-transport";
 
+test.beforeEach(() =>
+  test.skip(!!process.env.LIVE, "Uses isolated migrated test database"),
+);
+
 test("template draft cancels without mutation and saves numeric N, eligible List order and exclusions", async ({
   page,
 }) => {

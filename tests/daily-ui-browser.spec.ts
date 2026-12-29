@@ -11,6 +11,9 @@ import { owner } from "./database";
 import type { Item, TaskDetails } from "../src/api";
 import { mkdirSync } from "node:fs";
 
+test.beforeEach(() =>
+  test.skip(!!process.env.LIVE, "Uses isolated migrated test database"),
+);
 test.setTimeout(60_000);
 
 test("Daily Tasks uses saved progress, an independent overview and explicit dated Plan", async ({
@@ -319,6 +322,16 @@ for (const width of [390, 820, 1280, 1440])
         await page.keyboard.press("Home");
         await expect(resize).toHaveAttribute("aria-valuenow", "260");
         await page.keyboard.press("ArrowLeft");
+        const edge = (await resize.boundingBox())!;
+        await page.mouse.move(edge.x + edge.width / 2, edge.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(edge.x + edge.width / 2 - 20, edge.y + 20, {
+          steps: 5,
+        });
+        await page.mouse.up();
+        await expect(resize).toHaveAttribute("aria-valuenow", "300");
+        await resize.focus();
+        await page.keyboard.press("ArrowRight");
         await page
           .getByRole("button", { name: "Collapse overview", exact: true })
           .click();
