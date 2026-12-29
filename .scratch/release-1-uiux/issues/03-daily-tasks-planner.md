@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** needs-info
 
 ## What to build
 
@@ -28,3 +28,33 @@ Use [spec](../spec.md), [UI/UX §§7–9, 12–14](../../../docs/UI-UX.md), [pro
 - [ ] Past saved days read-only for planning and show real dispositions. Future template/dated work without future ordinary allocation or cursor change; future dated early completion still supported as existing contract.
 - [ ] Desktop overview independently scrolls/resizes/collapses; mobile drawer and main plan easy to access; schedule/missed/overdue/overlaps and dual-date dedup remain correct, postponed task opens real editor.
 - [ ] Run typecheck, lint and relevant planner, rotation, refresh, daily, schedule, rollover and browser suites; retain all tested reliability/owner-local date semantics. Record results and decision-register gaps.
+
+## Comments
+
+- 2026-12-29: Owner explicitly authorized ticket 03 only, overriding the earlier stop-after-02 instruction. Claimed before changes; clean fixed point `138ff43bcaec59f8b06a9597d63455a9bcc60af3` on `main`. Read implement/TDD/code-review skills, required spec/map/UI-UX/prototype, tracker/triage/domain instructions, glossary, ADRs, planner migrations and edge wrapper. Owner confirmed existing Playwright browser and API/RPC test seams.
+- 2026-12-29: Fresh baseline typecheck/lint passed. Full baseline: 109 passed, 2 live-only skipped, 1 mobile browser timeout at `browser.spec.ts:520` waiting for Saved near the 30-second overall limit. Focused unchanged browser rerun with one worker: both 390px and 1280px passed. No tests or timeouts changed to conceal this result.
+- 2026-12-29: D09 API test written and executed before application changes. Ordinary restoration passed; skipped mandatory rejection failed with “Received promise resolved instead of rejected”. Returned assignment disposition changed from `skipped` to `active` while `task.skipped` stayed true. Per the ticket's explicit API gate and milestone D09, stopped application implementation and set needs-info. No production code, migrations, subsequent tickets or deployment changed.
+
+## Answer
+
+**Blocked; not implemented or resolved.** All acceptance checkboxes remain open. The first API-first D09 gate found an existing backend invariant gap. No new restore control is exposed, and the rest of ticket 03 has not been implemented. This is diagnostic work, not acceptance of the requested UI.
+
+### Reproduction and approval required
+
+`tests/planner-restore.spec.ts` uses the final public planner API through the same `runPlanner` wrapper used by production and all migrations, not direct private-table writes:
+
+1. Configure a Daily List and mandatory Task, ensure today, then Skip today.
+2. Confirm the saved assignment is `skipped`, occurrence `skipped: true`, completion null.
+3. Call existing `move` into a compatible current Block with a fresh revision/request.
+4. Expected: rejection and no reactivation. Actual: success, assignment becomes `active`, occurrence remains skipped.
+
+`20261227000800_schedule.sql`'s move branch unconditionally sets `disposition='active'`; `20261227001000_rollover.sql` wraps but does not guard it. This violates ticket 03's acceptance requirement to reject skipped work. The regression was run unmarked and failed first. Its final `test.fail` marker is explicit, local to the rejection assertion after successful setup, and points to this unresolved approval gate. It is not a passing acceptance check. Remove the marker when an authorized fix lands; an unexpected pass will fail the suite.
+
+Owner approval requested: permit a narrow backend validation change/migration to reject movement of a skipped mandatory occurrence, with regression verification of atomic rejection, retries and unchanged assignment/occurrence facts, then resume ticket 03. Alternatively explicitly accept deferring restore under D09. No guard or migration has been applied without approval. Existing N policy (D06), generated-day manual-only blocks (D08), and duplication (D10) remain under the milestone safe baseline.
+
+### Diagnostic changes and validation
+
+- Added API checks for ordinary and rotational postponed restoration: same assignment/occurrence, source, original sequence, charge and capacity; identical request replay; conflicting request reuse rejection; incompatible/future/completed rejection; two explicit refreshes without duplication/refill.
+- Added the executable skipped-mandatory rejection contract with the documented expected-failure marker.
+- Typecheck, lint and build passed after the diagnostic tests. Build retains existing bundle-size and dependency directive warnings.
+- Full final suite and post-commit Standards/Spec review results will be appended below. Hosted tests require credentials; no live, physical-device or new visual UI acceptance is claimed.
