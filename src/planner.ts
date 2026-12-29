@@ -85,3 +85,52 @@ export function assignedTemplate(state: PlannerState, date: string) {
     state.days.find((d) => d.day === "weekday:" + weekday)?.template_id ?? null
   );
 }
+
+// Block progress only: Schedule does not expose historical completed dated work.
+// Effective completion comes from the saved assignment, never an inferred date.
+export function progressAssignments(state: PlannerState, blockId?: string) {
+  const seen = new Set<string>();
+  const blocks = new Set(state.plan?.snapshot.blocks.map((b) => b.id));
+  const schedule = new Set(state.schedule.map((e) => e.task.id));
+  return (state.plan?.assignments ?? []).filter((a) => {
+    const key = a.task_id + ":" + (a.task.occurrence_id ?? "ordinary");
+    if (
+      !a.block_id ||
+      !blocks.has(a.block_id) ||
+      (blockId && a.block_id !== blockId) ||
+      a.disposition !== "active" ||
+      a.task.skipped ||
+      a.task.missed ||
+      schedule.has(a.task_id) ||
+      seen.has(key)
+    )
+      return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function restoreDestinations(
+  state: PlannerState,
+  assignment: Assignment,
+) {
+  if (
+    !state.plan ||
+    state.plan.local_date !== state.today ||
+    assignment.disposition !== "postponed" ||
+    assignment.task.completion ||
+    assignment.task.skipped ||
+    assignment.task.missed ||
+    assignment.task.recurrence === "mandatory" ||
+    state.schedule.some((e) => e.task.id === assignment.task_id)
+  )
+    return [];
+  return state.plan.snapshot.blocks.filter((b) =>
+    acceptsList(
+      state,
+      b,
+      assignment.task.parent_id,
+      state.plan!.snapshot.blank,
+    ),
+  );
+}

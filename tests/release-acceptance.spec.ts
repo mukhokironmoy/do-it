@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { connectBrowser } from "./browser-transport";
 import { rotationFixture } from "./rotation-fixture";
 import { owner } from "./database";
+import { planAction } from "./browser-actions";
 import type { TaskDetails } from "../src/api";
 
 test("A14 retains two dated completions and the reusable mandatory definition", async () => {
@@ -106,7 +107,7 @@ for (const width of [390, 1280]) {
       const entries = (page: Page) =>
         page
           .getByRole("region", { name: "Block 0", exact: true })
-          .locator("li");
+          .locator(":scope > ul.plan-rows > li");
       for (const page of pages) {
         await connectBrowser(page, f.db);
         await page.goto("http://127.0.0.1:5175/");
@@ -130,7 +131,7 @@ for (const width of [390, 1280]) {
           new Event("visibilitychange", { bubbles: true }),
         );
       });
-      await activate(first, "Earlier C1");
+      await planAction(first, "C1", "Move C1 up");
       await expect(entries(first)).toContainText(["A1", "C1", "B1"]);
       await activate(first, "Complete A1");
       await expect(entries(first)).toHaveCount(2);

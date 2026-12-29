@@ -8,7 +8,7 @@ This effort is a pre-deployment refinement of Release 1, not a new release. The 
 | --- | --- | --- | --- |
 | [01 — Design system and application shell](issues/01-design-system-shell.md) | implementation | resolved | Release 1 11 (resolved) |
 | [02 — Boards and task management](issues/02-boards-task-management.md) | implementation | resolved | 01 |
-| [03 — Daily Tasks and planner](issues/03-daily-tasks-planner.md) | implementation | needs-info | 02 |
+| [03 — Daily Tasks and planner](issues/03-daily-tasks-planner.md) | implementation | claimed | 02 |
 | [04 — Integrated UI/UX acceptance](issues/04-uiux-acceptance.md) | verification | ready-for-agent | 03 |
 
 Pick the lowest-numbered unblocked ticket; claim it before edits, record implementation and actual evidence under Comments/Answer, resolve it and update this map. After 04, update Release 1 map and acceptance record with the milestone outcome and clear the external deployment blocker only if acceptance is met. Do not start ticket 12 merely because original ticket 11 was resolved.

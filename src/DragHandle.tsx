@@ -48,7 +48,9 @@ export function DragHandle({
           target.current = next;
           next?.setAttribute("data-drop-active", "true");
         }
-        const workspace = event.currentTarget.closest(".queue-workspace");
+        const workspace = event.currentTarget.closest(
+          ".queue-workspace, .plan-blocks.columns",
+        );
         const bounds = workspace?.getBoundingClientRect();
         if (bounds)
           workspace?.scrollBy({
@@ -59,9 +61,13 @@ export function DragHandle({
                   ? -20
                   : 0,
           });
-        const body = next
-          ?.closest(".board-list")
-          ?.querySelector(".list-scroll");
+        const planBlock = next?.closest(".plan-block");
+        const body =
+          (planBlock?.parentElement?.classList.contains("columns") &&
+          matchMedia("(min-width: 768px)").matches
+            ? planBlock
+            : next?.closest(".daily-plan-scroll")) ??
+          next?.closest(".board-list")?.querySelector(".list-scroll");
         const vertical = body?.getBoundingClientRect();
         if (vertical)
           body?.scrollBy({

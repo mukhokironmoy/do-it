@@ -3,67 +3,89 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item, type TaskDetails } from "./api";
 import { TaskCard } from "./Task";
 import { useCompletionFeedback } from "./CompletionFeedback";
-import { Schedule } from "./Schedule";
 import {
   BlockEditor,
   PlannerError,
   TemplateOptions,
   TemplateSettings,
   usePlanner,
+  type Planner,
 } from "./PlannerSettings";
-import {
-  acceptsList,
-  assignedTemplate,
-  manualPlacementAction,
-  type Block,
-  type PlannerState,
-} from "./planner";
+import { assignedTemplate, progressAssignments, type Block } from "./planner";
+import { PlannerDialog } from "./PlannerDialog";
+import { PlanBlock, Source } from "./PlanBlock";
+import { DailyOverview, useDesktopOverview } from "./DailyOverview";
+import { usePresentation } from "./preferences";
 
 function DayEditor({
-  blocks,
-  save,
-  state,
+  planner,
   items,
-  blank,
-  cancel,
+  close,
 }: {
-  blocks: Block[];
-  save: (blocks: Block[]) => void;
-  state: PlannerState;
+  planner: Planner;
   items: Item[];
-  blank: boolean;
-  cancel: () => void;
+  close: () => void;
 }) {
-  const [draft, setDraft] = useState(blocks);
+  const state = planner.query.data!;
+  const plan = state.plan!;
+  const [draft, setDraft] = useState<Block[]>(plan.snapshot.blocks);
+  const busy = planner.mutation.isPending || planner.mutation.isError;
   return (
-    <form
-      className="panel grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(draft);
-      }}
+    <PlannerDialog
+      title={`Plan for ${plan.local_date}`}
+      close={close}
+      busy={busy}
     >
-      <h2>Edit this day only</h2>
-      <BlockEditor
-        blocks={draft}
-        setBlocks={setDraft}
-        state={state}
-        items={items}
-        blank={blank}
-      />
-      <button>Save day</button>
-      <button type="button" className="secondary" onClick={cancel}>
-        Cancel day edit
-      </button>
-    </form>
+      <PlannerError planner={planner} />
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          planner.change({ action: "edit_day", blocks: draft }, close);
+        }}
+      >
+        <p>
+          This date only. Completed work and spent capacity are preserved.
+          Existing valid work may remain above a lower N. N=0 does not exclude
+          mandatory work.
+        </p>
+        <fieldset disabled={busy} className="grid gap-4">
+          <BlockEditor
+            blocks={draft}
+            setBlocks={setDraft}
+            state={state}
+            items={items}
+            blank={plan.snapshot.blank}
+            dated
+          />
+          <div className="dialog-actions">
+            <button>Apply Changes</button>
+            <button className="secondary" type="button" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </PlannerDialog>
   );
+}
+
+function shiftDate(date: string, days: number) {
+  const value = new Date(date + "T12:00:00Z");
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
 }
 
 export function DailyTasks({ items }: { items: Item[] }) {
   const [date, setDate] = useState<string>();
   const planner = usePlanner(date, true);
   const { query, change } = planner;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"day" | "templates" | "new" | null>(
+    null,
+  );
+  const { preferences, update, overlay, setOverlay, storageFailed } =
+    usePresentation();
+  const desktop = useDesktopOverview();
   const showCompletion = useCompletionFeedback();
   const client = useQueryClient();
   const completion = useMutation({
@@ -79,356 +101,326 @@ export function DailyTasks({ items }: { items: Item[] }) {
   const plan = state?.plan;
   const day = date ?? state?.today;
   const today = day === state?.today;
+  const busy =
+    planner.mutation.isPending ||
+    planner.mutation.isError ||
+    completion.isPending ||
+    completion.isError;
+  const progress = state ? progressAssignments(state) : [];
+  const done = progress.filter((a) => a.task.completion).length;
+  const complete = (task: Item) =>
+    completion.mutate({
+      action: "complete",
+      id: task.id,
+      revision: task.revision,
+      occurrence_id: task.occurrence_id,
+      date: task.occurrence_date,
+      request_id: crypto.randomUUID(),
+    });
+  function replaceTemplate(templateId: string | null, clear = false) {
+    if (
+      today &&
+      plan &&
+      !window.confirm(
+        "Replace today's template? Completed work and spent capacity are preserved. Compatible manual work is retained; incompatible manual work may be postponed. Source Tasks are not deleted.",
+      )
+    )
+      return;
+    change({
+      action: "override",
+      template_id: templateId,
+      ...(clear ? { clear: true } : {}),
+    });
+  }
+  const templateId =
+    state && day
+      ? plan
+        ? plan.template_id
+        : assignedTemplate(state, day)
+      : null;
+  const blocks =
+    plan?.snapshot.blocks ??
+    state?.templates.find((t) => t.id === templateId)?.blocks ??
+    [];
+  const detached =
+    plan?.assignments.filter(
+      (a) =>
+        !state?.schedule.some((e) => e.task.id === a.task_id) &&
+        ((today && (a.task.skipped || a.task.missed)) ||
+          (!blocks.some((b) => b.id === a.block_id) &&
+            a.disposition !== "postponed")),
+    ) ?? [];
   return (
-    <>
-      <h1>Daily Tasks</h1>
+    <div className="daily-page">
+      <header className="daily-header">
+        <div className="daily-title">
+          <h1>Daily Tasks</h1>
+          <button
+            className="secondary"
+            aria-expanded={
+              desktop ? preferences.overviewOpen : overlay === "overview"
+            }
+            onClick={() =>
+              desktop
+                ? update({ overviewOpen: !preferences.overviewOpen })
+                : setOverlay("overview")
+            }
+          >
+            Overview{state ? ` · ${state.schedule.length} pending` : ""}
+          </button>
+        </div>
+        {state && day && (
+          <>
+            <div className="daily-toolbar">
+              <button
+                className="secondary"
+                aria-label="Previous date"
+                disabled={busy}
+                onClick={() => setDate(shiftDate(day, -1))}
+              >
+                ‹
+              </button>
+              <label>
+                Date
+                <input
+                  type="date"
+                  value={day}
+                  disabled={busy}
+                  onChange={(e) => {
+                    if (e.target.value) setDate(e.target.value);
+                  }}
+                />
+              </label>
+              <button
+                className="secondary"
+                aria-label="Next date"
+                disabled={busy}
+                onClick={() => setDate(shiftDate(day, 1))}
+              >
+                ›
+              </button>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => setDate(undefined)}
+              >
+                Today
+              </button>
+              <label>
+                Template for this date
+                <select
+                  aria-label="Template for this date"
+                  value={templateId ?? ""}
+                  disabled={busy || day < state.today}
+                  onChange={(e) => {
+                    if (e.target.value === "__manage") setEditing("templates");
+                    else if (e.target.value === "__new") setEditing("new");
+                    else replaceTemplate(e.target.value || null);
+                  }}
+                >
+                  <TemplateOptions state={state} />
+                  {plan?.template_id &&
+                    !state.templates.some((t) => t.id === plan.template_id) && (
+                      <option value={plan.template_id}>
+                        {plan.snapshot.title} (saved snapshot)
+                      </option>
+                    )}
+                  <option value="__new">New Template…</option>
+                  <option value="__manage">Manage Templates…</option>
+                </select>
+              </label>
+              {today && (
+                <>
+                  <button disabled={busy} onClick={() => setEditing("day")}>
+                    Plan
+                  </button>
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => change({ action: "refresh" })}
+                  >
+                    Refresh
+                  </button>
+                </>
+              )}
+              <button
+                className="secondary"
+                disabled={busy || day < state.today}
+                onClick={() => replaceTemplate(null, true)}
+              >
+                Use weekday default
+              </button>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  void query.refetch();
+                  void client.invalidateQueries({ queryKey: ["workspace"] });
+                }}
+              >
+                Synchronize
+              </button>
+            </div>
+            <div className="daily-progress">
+              <span aria-label="Block plan progress">
+                {done} / {progress.length} completed
+              </span>
+              <progress
+                aria-label="Block plan completion"
+                max={progress.length || 1}
+                value={done}
+              />
+              {!progress.length && (
+                <span className="muted">No eligible Block work</span>
+              )}
+              <div className="layout-picker" aria-label="Daily layout">
+                <button
+                  className="secondary"
+                  aria-pressed={preferences.layout === "vertical"}
+                  onClick={() => update({ layout: "vertical" })}
+                >
+                  Vertical
+                </button>
+                <button
+                  className="secondary"
+                  aria-pressed={preferences.layout === "columns"}
+                  onClick={() => update({ layout: "columns" })}
+                >
+                  Columns
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </header>
       <PlannerError planner={planner} />
       {query.isPending && <p role="status">Loading Daily Plan…</p>}
-      {state && (
+      {storageFailed && (
+        <p role="alert">
+          Presentation preferences could not be saved on this device.
+        </p>
+      )}
+      {completion.isError && (
+        <p role="alert">
+          Completion unconfirmed. {completion.error.message}{" "}
+          <button onClick={() => completion.mutate(completion.variables!)}>
+            Retry completion
+          </button>
+          <button
+            onClick={async () => {
+              await query.refetch();
+              completion.reset();
+            }}
+          >
+            Reload saved plan
+          </button>
+        </p>
+      )}
+      {state && day && (
         <>
-          <div className="panel grid gap-3 sm:grid-cols-2">
-            <label>
-              Date
-              <input
-                type="date"
-                value={day ?? ""}
-                onChange={(e) => {
-                  if (e.target.value) {
-                    setDate(e.target.value);
-                    setEditing(false);
-                  }
-                }}
-              />
-            </label>
-            <label>
-              Template for this date
-              <select
-                aria-label="Template for this date"
-                value={
-                  (plan ? plan.template_id : assignedTemplate(state, day!)) ??
-                  ""
-                }
-                disabled={planner.mutation.isPending || day! < state.today}
-                onChange={(e) =>
-                  change({
-                    action: "override",
-                    template_id: e.target.value || null,
-                  })
-                }
-              >
-                <TemplateOptions state={state} />
-                {plan?.template_id &&
-                  !state.templates.some((t) => t.id === plan.template_id) && (
-                    <option value={plan.template_id}>
-                      {plan.snapshot.title} (saved snapshot)
-                    </option>
-                  )}
-              </select>
-            </label>
-            <button
-              className="secondary"
-              disabled={day! < state.today}
-              onClick={() => change({ action: "override", clear: true })}
-            >
-              Use weekday default
-            </button>
-            <button
-              className="secondary"
-              onClick={() => {
-                void query.refetch();
-                void client.invalidateQueries({ queryKey: ["workspace"] });
-              }}
-            >
-              Synchronize
-            </button>
-          </div>
-          {today && (
-            <button
-              disabled={planner.mutation.isPending}
-              onClick={() => change({ action: "refresh" })}
-            >
-              Refresh
-            </button>
-          )}
-          <TemplateSettings planner={planner} items={items} />
-          <div className="daily-layout">
-            <Schedule
-              entries={state.schedule}
-              date={day!}
-              today={today}
-              pending={
-                completion.isPending || completion.isError || day! < state.today
-              }
-              complete={(task) =>
-                completion.mutate({
-                  action: "complete",
-                  id: task.id,
-                  revision: task.revision,
-                  request_id: crypto.randomUUID(),
-                })
-              }
-            />
-            <div className="min-w-0">
-              {completion.isError && (
-                <p role="alert">
-                  Completion unconfirmed. {completion.error.message}{" "}
-                  <button
-                    onClick={() => completion.mutate(completion.variables!)}
-                  >
-                    Retry completion
-                  </button>{" "}
-                  <button
-                    onClick={async () => {
-                      await query.refetch();
-                      completion.reset();
-                    }}
-                  >
-                    Reload saved plan
-                  </button>
+          <div className="daily-workspace">
+            <div className="daily-plan-scroll">
+              <p className="plan-caption">
+                {plan?.snapshot.title ??
+                  state.templates.find((t) => t.id === templateId)?.title ??
+                  "Blank day"}{" "}
+                · {day}
+                {day < state.today
+                  ? " · Saved history · planning read-only"
+                  : day > state.today
+                    ? " · Template structure only"
+                    : ""}
+              </p>
+              {!plan && (
+                <p className="panel">
+                  No saved Daily Plan. Future dates show template assignments
+                  and dated commitments only; ordinary work is planned when the
+                  day arrives.
                 </p>
               )}
-              {plan ? (
-                <>
-                  <h2>{plan.snapshot.title}</h2>
-                  {today && (
-                    <button
-                      className="my-4"
-                      onClick={() => setEditing(!editing)}
-                    >
-                      Edit this day only
-                    </button>
-                  )}
-                  {editing && (
-                    <DayEditor
-                      key={plan.id}
-                      blocks={plan.snapshot.blocks}
-                      state={state}
-                      items={items}
-                      blank={plan.snapshot.blank}
-                      save={(blocks) =>
-                        change({ action: "edit_day", blocks }, () =>
-                          setEditing(false),
-                        )
-                      }
-                      cancel={() => setEditing(false)}
-                    />
-                  )}
-                  {plan.snapshot.blocks.length === 0 && (
-                    <p className="panel">
-                      Nothing planned for today. Add a custom Block with “Edit
-                      this day only”, or select a template.
-                    </p>
-                  )}
-                  <div className="grid gap-4 my-4">
-                    {plan.snapshot.blocks.map((block) => {
-                      const assignments = plan.assignments.filter(
-                        (a) =>
-                          a.block_id === block.id &&
-                          (today
-                            ? a.disposition === "active" && !a.task.completion
-                            : a.disposition !== "postponed"),
-                      );
-                      const available = items.filter(
-                        (i) =>
-                          i.kind === "ordinary" &&
-                          manualPlacementAction(state, i.id) !== null &&
-                          acceptsList(
-                            state,
-                            block,
-                            i.parent_id,
-                            plan.snapshot.blank,
-                          ),
-                      );
-                      return (
-                        <section
-                          key={block.id}
-                          className="panel"
-                          aria-label={block.name}
-                        >
-                          <h2>{block.name}</h2>
-                          <p>
-                            N: {block.n} {block.start}{" "}
-                            {block.end && "– " + block.end}
-                          </p>
-                          {!assignments.length && (
-                            <p>No pending Tasks in this Block.</p>
-                          )}
-                          <ul className="grid gap-3 my-4">
-                            {assignments.map((a, index) => (
-                              <li
-                                key={a.id}
-                                className="rounded bg-stone-100 p-3"
-                              >
-                                <TaskCard
-                                  task={a.task}
-                                  pending={
-                                    !today ||
-                                    completion.isPending ||
-                                    completion.isError
-                                  }
-                                  complete={(task) =>
-                                    completion.mutate({
-                                      action: "complete",
-                                      id: task.id,
-                                      revision: task.revision,
-                                      occurrence_id: task.occurrence_id,
-                                      date: task.occurrence_date,
-                                      request_id: crypto.randomUUID(),
-                                    })
-                                  }
-                                />
-                                {!today && (
-                                  <p className="text-sm">
-                                    {a.task.skipped
-                                      ? "Skipped"
-                                      : a.task.missed
-                                        ? "Missed"
-                                        : a.task.completion
-                                          ? "Completed"
-                                          : "Unfinished"}
-                                  </p>
-                                )}
-                                <p className="text-sm">
-                                  From{" "}
-                                  {items.find((i) => i.id === a.source_list)
-                                    ?.title ?? "original List"}{" "}
-                                  · {a.origin}
-                                </p>
-                                {today && (
-                                  <div className="flex flex-wrap gap-2 mt-2">
-                                    <button
-                                      className="secondary"
-                                      disabled={
-                                        index === 0 ||
-                                        planner.mutation.isPending
-                                      }
-                                      onClick={() =>
-                                        change({
-                                          action: "move",
-                                          task_id: a.task_id,
-                                          block_id: block.id,
-                                          before:
-                                            assignments[index - 1].task_id,
-                                        })
-                                      }
-                                    >
-                                      Earlier {a.task.title}
-                                    </button>
-                                    <button
-                                      className="secondary"
-                                      disabled={planner.mutation.isPending}
-                                      onClick={() =>
-                                        change({
-                                          action:
-                                            a.task.recurrence === "mandatory"
-                                              ? "skip"
-                                              : "remove",
-                                          task_id: a.task_id,
-                                        })
-                                      }
-                                    >
-                                      {a.task.recurrence === "mandatory"
-                                        ? `Skip ${a.task.title} today`
-                                        : `Postpone ${a.task.title} until Tomorrow`}
-                                    </button>
-                                    <label>
-                                      Move {a.task.title}
-                                      <select
-                                        value={block.id}
-                                        onChange={(e) =>
-                                          change({
-                                            action: "move",
-                                            task_id: a.task_id,
-                                            block_id: e.target.value,
-                                          })
-                                        }
-                                      >
-                                        {plan.snapshot.blocks
-                                          .filter((b) =>
-                                            acceptsList(
-                                              state,
-                                              b,
-                                              a.task.parent_id,
-                                              plan.snapshot.blank,
-                                            ),
-                                          )
-                                          .map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                              {b.name}
-                                            </option>
-                                          ))}
-                                      </select>
-                                    </label>
-                                  </div>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                          {today && (
-                            <label>
-                              Add existing Task to {block.name}
-                              <select
-                                value=""
-                                disabled={planner.mutation.isPending}
-                                onChange={(e) => {
-                                  const action = manualPlacementAction(
-                                    state,
-                                    e.target.value,
-                                  );
-                                  if (e.target.value && action)
-                                    change({
-                                      action,
-                                      task_id: e.target.value,
-                                      block_id: block.id,
-                                    });
-                                }}
-                              >
-                                <option value="">Select Task</option>
-                                {available.map((task) => (
-                                  <option key={task.id} value={task.id}>
-                                    {task.title} —{" "}
-                                    {
-                                      items.find((i) => i.id === task.parent_id)
-                                        ?.title
-                                    }
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                        </section>
-                      );
-                    })}
-                  </div>
-                  {plan.assignments.some(
-                    (a) => a.disposition === "postponed" && !a.task.completion,
-                  ) && (
-                    <section className="panel">
-                      <h2>Postponed until Tomorrow</h2>
-                      {plan.assignments
-                        .filter(
-                          (a) =>
-                            a.disposition === "postponed" && !a.task.completion,
-                        )
-                        .map((a) => (
-                          <p key={a.id}>
-                            {a.task.title} —{" "}
-                            {items.find((i) => i.id === a.source_list)?.title}
-                          </p>
-                        ))}
-                    </section>
-                  )}
-                </>
-              ) : (
-                <p className="panel">
-                  No saved Daily Plan. Future dates show template assignments;
-                  work is planned when the day arrives.
+              {!blocks.length && (
+                <p className="panel empty">
+                  {today
+                    ? "Nothing planned for today. Use Plan to add a Block, or select a template."
+                    : "No Blocks for this date."}
                 </p>
+              )}
+              <div
+                className={`plan-blocks ${preferences.layout === "columns" ? "columns" : ""}`}
+              >
+                {blocks.map((block) => (
+                  <PlanBlock
+                    key={`${day}:${block.id}`}
+                    block={block}
+                    planner={planner}
+                    items={items}
+                    today={today}
+                    date={day}
+                    complete={complete}
+                    completionPending={busy}
+                  />
+                ))}
+              </div>
+              {detached.length > 0 && (
+                <details className="panel saved-dispositions">
+                  <summary>Saved dispositions</summary>
+                  <ul className="plan-rows">
+                    {detached.map((a) => (
+                      <li key={a.id} className="plan-task task-card">
+                        <TaskCard
+                          task={a.task}
+                          pending={busy || day! < state!.today}
+                          complete={complete}
+                          date={day}
+                        />
+                        <Source assignment={a} items={items} />
+                        <p>
+                          {a.task.skipped
+                            ? "Skipped"
+                            : a.task.missed
+                              ? "Missed"
+                              : a.task.completion
+                                ? "Completed outside current Blocks"
+                                : "Unplaced"}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </div>
+            <DailyOverview
+              planner={planner}
+              items={items}
+              date={day}
+              complete={complete}
+              pending={busy}
+            />
           </div>
+          {editing === "day" && plan && today && (
+            <DayEditor
+              key={plan.id}
+              planner={planner}
+              items={items}
+              close={() => setEditing(null)}
+            />
+          )}
+          {(editing === "templates" || editing === "new") && (
+            <PlannerDialog
+              title="Manage Templates"
+              close={() => setEditing(null)}
+              busy={planner.mutation.isPending || planner.mutation.isError}
+            >
+              <PlannerError planner={planner} />
+              <TemplateSettings
+                planner={planner}
+                items={items}
+                initialNew={editing === "new"}
+              />
+            </PlannerDialog>
+          )}
         </>
       )}
-    </>
+    </div>
   );
 }

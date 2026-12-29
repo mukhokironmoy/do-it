@@ -1,4 +1,5 @@
 import { connectBrowser } from "./browser-transport";
+import { openOverview, closeOverview } from "./browser-actions";
 import { test, expect } from "@playwright/test";
 import { owner } from "./database";
 import type { TaskDetails } from "../src/api";
@@ -76,9 +77,11 @@ for (const width of [390, 1280]) {
         await expect(
           page.getByText("No saved Daily Plan.", { exact: false }),
         ).toBeVisible();
+        await openOverview(page);
         await expect(
           page.getByRole("button", { name: "A3", exact: true }),
         ).toBeVisible();
+        await closeOverview(page);
         await page.getByLabel("Date", { exact: true }).fill("2026-12-24");
         await expect(
           page.getByRole("button", { name: "A1", exact: true }),

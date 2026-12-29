@@ -1,4 +1,9 @@
-import { revealOrganization } from "./browser-actions";
+import {
+  revealOrganization,
+  addExisting,
+  openOverview,
+  closeOverview,
+} from "./browser-actions";
 import { connectBrowser } from "./browser-transport";
 import { test, expect } from "@playwright/test";
 import { rotationFixture } from "./rotation-fixture";
@@ -22,6 +27,7 @@ for (const width of [390, 1280]) {
           else await button.click();
         };
         const navigate = async (name: string) => {
+          await closeOverview(page);
           if (width === 390) await click("Menu");
           await page.getByRole("link", { name, exact: true }).click();
         };
@@ -48,12 +54,7 @@ for (const width of [390, 1280]) {
         await early.selectOption({ label: "Block 0" });
         await click("Cancel");
         await navigate("Daily Tasks");
-        await page
-          .getByRole("combobox", {
-            name: "Add existing Task to Block 0",
-            exact: true,
-          })
-          .selectOption({ label: "A2 — A" });
+        await addExisting(page, "Block 0", "Work / A", "A2");
         await expect(
           page
             .getByRole("region", { name: "Block 0", exact: true })
@@ -90,6 +91,7 @@ for (const width of [390, 1280]) {
         await expect(page.getByRole("status")).toContainText("Saved");
         await click("Close");
         await navigate("Daily Tasks");
+        await openOverview(page);
         const schedule = page.getByRole("group", {
           name: "Schedule for Today",
         });
@@ -113,16 +115,23 @@ for (const width of [390, 1280]) {
           exact: true,
         });
         const sb = (await schedule.boundingBox())!;
-        const bb = (await block.boundingBox())!;
-        if (width === 390) expect(sb.y + sb.height).toBeLessThanOrEqual(bb.y);
-        else expect(sb.x).toBeGreaterThan(bb.x + bb.width);
+        if (width === 390)
+          await expect(
+            page.getByRole("dialog", { name: "Daily Overview", exact: true }),
+          ).toBeVisible();
+        else {
+          const bb = (await block.boundingBox())!;
+          expect(sb.x).toBeGreaterThan(bb.x + bb.width);
+        }
         await schedule.locator("summary").click();
         await expect(
           schedule.getByRole("button", { name: "A1", exact: true }),
         ).toBeHidden();
         await schedule.locator("summary").click();
         await click("Complete A1");
-        await expect(page.getByRole("dialog")).toBeVisible();
+        await expect(
+          page.getByRole("dialog", { name: "Task details", exact: true }),
+        ).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Complete Task", exact: true }),
         ).toBeDisabled();
@@ -135,7 +144,9 @@ for (const width of [390, 1280]) {
         await expect(
           schedule.getByRole("button", { name: "A1", exact: true }),
         ).toHaveCount(0);
+        await closeOverview(page);
         await click("Undo");
+        await openOverview(page);
         await expect(
           schedule.getByRole("button", { name: "A1", exact: true }),
         ).toHaveCount(1);
@@ -150,16 +161,23 @@ for (const width of [390, 1280]) {
         await click("Close");
         await navigate("Daily Tasks");
         await page.reload();
+        await openOverview(page);
         await expect(
           schedule.getByRole("button", { name: "A1", exact: true }),
         ).toHaveCount(1);
+        await closeOverview(page);
         await page.getByLabel("Date", { exact: true }).fill("2026-12-22");
+        await expect(
+          page.getByText("No saved Daily Plan.", { exact: false }),
+        ).toBeVisible();
+        await openOverview(page);
         await expect(
           schedule.getByRole("heading", { name: "Missed", exact: true }),
         ).toBeVisible();
         await expect(
           schedule.getByText("Overdue Deadline", { exact: true }),
         ).toHaveCount(2);
+        await closeOverview(page);
         await expect(
           page.getByText("No saved Daily Plan.", { exact: false }),
         ).toBeVisible();

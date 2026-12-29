@@ -1,4 +1,4 @@
-import { revealOrganization } from "./browser-actions";
+import { revealOrganization, planAction } from "./browser-actions";
 import { test, expect } from "@playwright/test";
 import { database, owner } from "./database";
 
@@ -103,7 +103,7 @@ for (const width of [390, 1280]) {
           page.getByRole("button", { name: "Stretch", exact: true }),
         ).toHaveCount(0);
         await click("Undo");
-        await click("Skip Stretch today");
+        await planAction(page, "Stretch", "Skip Stretch today");
         await click("Refresh");
         await expect(
           page.getByRole("button", { name: "Stretch", exact: true }),

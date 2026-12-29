@@ -81,7 +81,9 @@ export function ApplicationShell({
   children: ReactNode;
 }) {
   const { preferences, update, storageFailed } = usePreferences(owner);
-  const [overlay, setOverlay] = useState<"navigation" | null>(null);
+  const [overlay, setOverlay] = useState<"navigation" | "overview" | null>(
+    null,
+  );
   const [capturing, setCapturing] = useState(false);
   const location = useLocation();
   const settings = location.pathname === "/settings";
@@ -266,7 +268,14 @@ export function ApplicationShell({
               </>
             ) : (
               <Presentation
-                value={{ owner, preferences, update, storageFailed }}
+                value={{
+                  owner,
+                  preferences,
+                  update,
+                  storageFailed,
+                  overlay,
+                  setOverlay,
+                }}
               >
                 {children}
               </Presentation>

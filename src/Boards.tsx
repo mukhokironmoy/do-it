@@ -66,6 +66,14 @@ export function Boards({ items, user }: { items: Item[]; user: string }) {
         .querySelector<HTMLInputElement>('input[aria-label="Board name"]')
         ?.focus();
   }, [params]);
+  useEffect(() => {
+    const list = params.get("list");
+    if (list) {
+      const heading = document.getElementById(list);
+      heading?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      heading?.focus({ preventScroll: true });
+    }
+  }, [params]);
   const boards = items.filter((i) => i.kind === "board");
   const current = boards.find((i) => i.id === params.get("board")) ?? boards[0];
   const lists = items.filter((i) => i.parent_id === current?.id);

@@ -1,7 +1,12 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react";
 
 export const Presentation = createContext<
-  (ReturnType<typeof usePreferences> & { owner: string }) | null
+  | (ReturnType<typeof usePreferences> & {
+      owner: string;
+      overlay: "navigation" | "overview" | null;
+      setOverlay: (overlay: "navigation" | "overview" | null) => void;
+    })
+  | null
 >(null);
 export function usePresentation() {
   const value = useContext(Presentation);

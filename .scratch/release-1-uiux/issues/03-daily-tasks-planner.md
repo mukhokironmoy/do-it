@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** needs-info
+**Status:** claimed
 
 ## What to build
 
@@ -31,11 +31,17 @@ Use [spec](../spec.md), [UI/UX §§7–9, 12–14](../../../docs/UI-UX.md), [pro
 
 ## Comments
 
+- 2026-12-29: Owner approved the narrow backend guard in a new migration and resuming all ticket 03 work. Existing browser/API seams remain confirmed. Review fixed point for resumed work: `84ed85d`. No unrelated scheduler work, ticket 04 or deployment authorized.
+
 - 2026-12-29: Owner explicitly authorized ticket 03 only, overriding the earlier stop-after-02 instruction. Claimed before changes; clean fixed point `138ff43bcaec59f8b06a9597d63455a9bcc60af3` on `main`. Read implement/TDD/code-review skills, required spec/map/UI-UX/prototype, tracker/triage/domain instructions, glossary, ADRs, planner migrations and edge wrapper. Owner confirmed existing Playwright browser and API/RPC test seams.
 - 2026-12-29: Fresh baseline typecheck/lint passed. Full baseline: 109 passed, 2 live-only skipped, 1 mobile browser timeout at `browser.spec.ts:520` waiting for Saved near the 30-second overall limit. Focused unchanged browser rerun with one worker: both 390px and 1280px passed. No tests or timeouts changed to conceal this result.
 - 2026-12-29: D09 API test written and executed before application changes. Ordinary restoration passed; skipped mandatory rejection failed with “Received promise resolved instead of rejected”. Returned assignment disposition changed from `skipped` to `active` while `task.skipped` stayed true. Per the ticket's explicit API gate and milestone D09, stopped application implementation and set needs-info. No production code, migrations, subsequent tickets or deployment changed.
 
 ## Answer
+
+Implementation resumed after the owner's explicit approval below. The initial diagnostic outcome is preserved as history; current status is claimed pending final validation and post-commit review.
+
+### Initial diagnostic outcome (before owner approval)
 
 **Blocked; not implemented or resolved.** All acceptance checkboxes remain open. The first API-first D09 gate found an existing backend invariant gap. No new restore control is exposed, and the rest of ticket 03 has not been implemented. This is diagnostic work, not acceptance of the requested UI.
 
@@ -82,3 +88,17 @@ One limited diagnostic finding: a random nonexistent destination did not prove r
 - Final independent Standards re-review through `dfbd223`: no findings. Final Spec re-review: prior incompatibility-coverage finding closed, no remaining diagnostic findings. Review totals: **Standards 0; Spec 1 fixed, 0 open**. Both confirm that the ticket remains blocked/incomplete, not accepted.
 
 Diagnostic commits: `1020b79` and `dfbd223`; final tracker evidence committed separately. Awaiting explicit owner approval for the narrowly described backend guard or a restore-deferral decision. All UI acceptance work remains outstanding. No application changes, migration, subsequent ticket or deployment performed.
+
+### Resumed implementation
+
+Owner approved the narrow guard and completion of ticket 03 on 2026-12-29. Added **new** migration `20261229001100_guard_skipped_placement.sql`; previous migrations are unchanged. The trigger rejects active placement of a skipped mandatory occurrence inside the existing transaction, leaving revision checks, receipt replay, rollback, occurrence state and capacity accounting under the existing planner. The expected-failure marker was removed; the same test was run red before the migration and green afterwards, including repeated rejection/readback equality and replay of a successful earlier move after a later skip.
+
+Daily Tasks now has owner-local date navigation/Today, template create/manage entry points, distinct Plan/Refresh, synchronization, honest Block progress, vertical/default and desktop Columns, persistent Block/completed expansion, source links and list-first placement with explicit-source shared capture before verified placement. Pointer handles and up/down/destination controls preserve the existing assignment operations. Postpone offers next/specific compatible Block movement and tomorrow removal; mandatory work uses Skip today. Past saved planning remains read-only; future views render actual template structure/dated commitments without ordinary allocation.
+
+Plan uses a dated Apply Changes/Cancel dialog; templates use Save/Cancel in mobile-fullscreen/desktop dialogs. Editors retain category identity, numeric N, optional times, List order/exclusions and weekday/date assignment semantics. Removal and template replacement explain consequences and preserve source Tasks, completed facts and spent capacity through existing reconciliation. Dated N=0 Blocks are identified as date-only, without promising general manual-only behavior.
+
+Desktop overview is visible by default, resizable/clamped 260–480px, collapsible and independently scrollable. Compact/mobile uses a separate right drawer sharing the shell's overlay ownership, retaining main scroll and exposing real Schedule/Postponed counts. Schedule retains existing sorting/overlap/Missed/overdue/dual-date semantics and shared details. Eligible ordinary/rotational postponed work restores to an explicit compatible Block today with the original assignment; incompatible work stays postponed. Failed/lost responses retain destination and immutable request for retry.
+
+New acceptance tests cover UI flows, effective progress with mandatory/rotational/manual extras and exclusions, schedule precedence, restored identity and replay, N/removal/source capture, pointer cancellation, saved preference geometry, dense independent scrolling, nested editor Escape and real application screenshots. Existing tests were adapted for dialogs/menus and mobile overview placement while retaining their domain assertions. The source-List link focuses the actual List on Boards. Menu dismissal now ignores queued scroll events when its anchor has not moved.
+
+Final full-suite, visual evidence and independent review results will be recorded after completion. D06 lowering-N policy, D08 general manual-only Blocks and D10 duplication retain the milestone safe baseline; no new scheduler policies or later features are introduced. Ticket 04 and deployment are untouched.

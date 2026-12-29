@@ -71,14 +71,18 @@ export function TaskCard({
         <p className="text-sm">
           {task.recurrence === "mandatory" ? "Mandatory daily" : "Rotational"}
           {task.completion
-            ? " · Completed today"
+            ? date
+              ? " · Completed"
+              : " · Completed today"
             : task.skipped
-              ? " · Skipped today"
+              ? date
+                ? " · Skipped"
+                : " · Skipped today"
               : ""}
         </p>
       )}
       {!task.recurrence && task.completion && (
-        <p className="text-sm">Completed today</p>
+        <p className="text-sm">{date ? "Completed" : "Completed today"}</p>
       )}
       {(task.description ||
         !!task.priority ||

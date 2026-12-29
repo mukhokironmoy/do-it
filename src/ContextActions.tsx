@@ -12,10 +12,22 @@ export function ContextActions({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const anchorPosition = useRef<{ left: number; top: number } | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     function dismiss(event: Event) {
-      if (!panel.current?.contains(event.target as Node))
+      if (panel.current?.contains(event.target as Node)) return;
+      const anchor = trigger.current?.getBoundingClientRect();
+      const saved = anchorPosition.current;
+      // A queued scroll event from revealing the trigger can arrive after the
+      // menu opens. Dismiss only if the anchor actually moved since opening.
+      if (
+        event.type === "resize" ||
+        !anchor ||
+        !saved ||
+        anchor.left !== saved.left ||
+        anchor.top !== saved.top
+      )
         panel.current?.hidePopover();
     }
     window.addEventListener("resize", dismiss);
@@ -43,6 +55,7 @@ export function ContextActions({
           }
           menu.showPopover();
           const anchor = trigger.current!.getBoundingClientRect();
+          anchorPosition.current = { left: anchor.left, top: anchor.top };
           const size = menu.getBoundingClientRect();
           menu.style.left =
             Math.max(8, Math.min(anchor.left, innerWidth - size.width - 8)) +
@@ -54,7 +67,7 @@ export function ContextActions({
             ) + "px";
           menu
             .querySelector<HTMLButtonElement>("button:not(:disabled)")
-            ?.focus();
+            ?.focus({ preventScroll: true });
         }}
       >
         ···
@@ -76,7 +89,7 @@ export function ContextActions({
           if (!event.currentTarget.contains(event.target as Node)) return;
           if (event.key === "Tab") {
             panel.current?.hidePopover();
-            trigger.current?.focus();
+            trigger.current?.focus({ preventScroll: true });
             return;
           }
           const buttons = Array.from(
@@ -99,7 +112,7 @@ export function ContextActions({
                     : null;
           if (next !== null) {
             event.preventDefault();
-            buttons[next]?.focus();
+            buttons[next]?.focus({ preventScroll: true });
           }
         }}
       >

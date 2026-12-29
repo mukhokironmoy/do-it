@@ -138,7 +138,15 @@ test("D09 move must reject a skipped mandatory occurrence", async () => {
       },
       "change_task",
     );
-    await f.call({ action: "ensure" });
+    const initial = await f.call({ action: "ensure" });
+    const earlierMove = {
+      action: "move",
+      task_id: task.id,
+      block_id: f.blocks[0].id,
+      revision: initial.revision,
+      request_id: crypto.randomUUID(),
+    };
+    const moved = await f.call(earlierMove);
     const skipped = await f.change({ action: "skip", task_id: task.id });
     expect(
       skipped.plan!.assignments.find((a) => a.task_id === task.id),
@@ -146,15 +154,22 @@ test("D09 move must reject a skipped mandatory occurrence", async () => {
       disposition: "skipped",
       task: { skipped: true, completion: null },
     });
-    // Ticket 03 D09 approval gate: keep the unimplemented contract executable.
-    // Remove this marker when the owner authorizes the backend guard and it lands.
-    test.fail(
-      true,
-      "Ticket 03 needs-info: existing move reactivates skipped assignments; backend change requires owner approval",
-    );
-    await expect(
-      f.change({ action: "move", task_id: task.id, block_id: f.blocks[0].id }),
-    ).rejects.toThrow();
+    // Receipt replay must not apply an earlier valid move after a later skip.
+    expect(await f.call(earlierMove)).toEqual(moved);
+    expect(await f.call({ action: "read" })).toEqual(skipped);
+    const move = {
+      action: "move",
+      task_id: task.id,
+      block_id: f.blocks[0].id,
+      revision: skipped.revision,
+      request_id: crypto.randomUUID(),
+    };
+    for (let retry = 0; retry < 2; retry++) {
+      await expect(f.call(move)).rejects.toThrow(
+        "Skipped mandatory occurrence",
+      );
+      expect(await f.call({ action: "read" })).toEqual(skipped);
+    }
   } finally {
     await f.db.close();
   }

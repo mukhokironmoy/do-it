@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, type Item } from "./api";
+import { DragHandle } from "./DragHandle";
 import {
   newBlock,
   type Block,
@@ -118,12 +119,14 @@ export function BlockEditor({
   state,
   items,
   blank,
+  dated = false,
 }: {
   blocks: Block[];
   setBlocks: (blocks: Block[]) => void;
   state: PlannerState;
   items: Item[];
   blank: boolean;
+  dated?: boolean;
 }) {
   return (
     <div className="grid gap-4">
@@ -147,8 +150,32 @@ export function BlockEditor({
           return position(a.id) - position(b.id);
         });
         return (
-          <fieldset key={block.id} className="grid gap-3 border rounded p-3">
+          <fieldset
+            key={block.id}
+            className="grid gap-3 border rounded p-3"
+            data-editor-block={block.id}
+          >
             <legend>Block {index + 1}</legend>
+            {dated &&
+              !state.templates
+                .find((t) => t.id === state.plan?.template_id)
+                ?.blocks.some((b) => b.id === block.id) && (
+                <p className="muted">Date-only Block</p>
+              )}
+            <DragHandle
+              label={`Drag Block ${block.name}`}
+              selector="[data-editor-block]"
+              disabled={false}
+              drop={(target) => {
+                const to = blocks.findIndex(
+                  (b) => b.id === target.dataset.editorBlock,
+                );
+                if (to < 0 || to === index) return;
+                const next = blocks.filter((b) => b.id !== block.id);
+                next.splice(to, 0, block);
+                setBlocks(next);
+              }}
+            />
             <label>
               Block name
               <input
@@ -244,6 +271,22 @@ export function BlockEditor({
                 >
                   Earlier
                 </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={"Later List " + list.title}
+                  disabled={listIndex === ordered.length - 1}
+                  onClick={() => {
+                    const order = ordered.map((l) => l.id);
+                    [order[listIndex], order[listIndex + 1]] = [
+                      order[listIndex + 1],
+                      order[listIndex],
+                    ];
+                    edit({ list_order: order });
+                  }}
+                >
+                  Later
+                </button>
               </div>
             ))}
             <div className="flex flex-wrap gap-2">
@@ -263,10 +306,30 @@ export function BlockEditor({
               </button>
               <button
                 type="button"
+                disabled={index === blocks.length - 1}
+                onClick={() => {
+                  const next = [...blocks];
+                  [next[index], next[index + 1]] = [
+                    next[index + 1],
+                    next[index],
+                  ];
+                  setBlocks(next);
+                }}
+              >
+                Later Block
+              </button>
+              <button
+                type="button"
                 className="secondary"
-                onClick={() =>
-                  setBlocks(blocks.filter((b) => b.id !== block.id))
-                }
+                onClick={() => {
+                  if (
+                    !dated ||
+                    window.confirm(
+                      "Remove this Block from this date? Source Tasks are not deleted. Completed facts and spent capacity remain; unfinished work follows existing compatible placement or postponement rules.",
+                    )
+                  )
+                    setBlocks(blocks.filter((b) => b.id !== block.id));
+                }}
               >
                 Remove Block
               </button>
@@ -274,7 +337,12 @@ export function BlockEditor({
           </fieldset>
         );
       })}
-      <button type="button" onClick={() => setBlocks([...blocks, newBlock()])}>
+      <button
+        type="button"
+        onClick={() =>
+          setBlocks([...blocks, { ...newBlock(), ...(dated ? { n: 0 } : {}) }])
+        }
+      >
         Add Block
       </button>
     </div>
@@ -331,15 +399,21 @@ export function TemplateEditor({
 export function TemplateSettings({
   planner,
   items,
+  initialNew = false,
 }: {
   planner: Planner;
   items: Item[];
+  initialNew?: boolean;
 }) {
   const state = planner.query.data!;
   const [category, setCategory] = useState("");
-  const [editing, setEditing] = useState<Template | null>(null);
+  const [editing, setEditing] = useState<Template | null>(() =>
+    initialNew
+      ? { id: crypto.randomUUID(), title: "New template", blocks: [] }
+      : null,
+  );
   return (
-    <details className="panel my-4">
+    <details open className="panel my-4">
       <summary>Templates and List categories</summary>
       <div className="grid gap-4 mt-4">
         <form
@@ -386,6 +460,11 @@ export function TemplateSettings({
         {state.templates.map((template) => (
           <div key={template.id} className="flex flex-wrap items-center gap-2">
             <span>{template.title}</span>
+            <span className="muted">
+              {template.blocks.length} Blocks · target N{" "}
+              {template.blocks.reduce((sum, b) => sum + b.n, 0)} ·{" "}
+              {template.blocks.map((b) => b.name).join(" → ")}
+            </span>
             <button onClick={() => setEditing(template)}>
               Edit {template.title}
             </button>
@@ -417,6 +496,10 @@ export function TemplateSettings({
           />
         )}
         <h3>Weekday defaults</h3>
+        <p>
+          Changes apply to defaults; saved Daily Plans remain unchanged. A date
+          override takes precedence.
+        </p>
         {[
           "Sunday",
           "Monday",

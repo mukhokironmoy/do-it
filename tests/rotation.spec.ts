@@ -215,7 +215,9 @@ for (const width of [390, 1280]) {
       await page.getByLabel("Email", { exact: true }).fill("owner@example.org");
       await page.getByLabel("Password", { exact: true }).fill("test-password");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
-      const titles = page.locator("section[aria-label='Block 0'] li");
+      const titles = page.locator(
+        "section[aria-label='Block 0'] > ul.plan-rows > li",
+      );
       await expect(titles).toHaveCount(3);
       await expect(titles).toContainText(["A1", "B1", "C1"]);
       await page.reload();
@@ -224,6 +226,9 @@ for (const width of [390, 1280]) {
         .getByRole("button", { name: "Complete A1", exact: true })
         .click();
       await expect(titles).toHaveCount(2);
+      await expect(
+        page.getByText("Completed (1)", { exact: true }),
+      ).toBeVisible();
       await page.reload();
       await expect(titles).toHaveCount(2);
       await expect(titles).toContainText(["B1", "C1"]);

@@ -1,4 +1,9 @@
-import { revealOrganization } from "./browser-actions";
+import {
+  revealOrganization,
+  addExisting,
+  planAction,
+  openOverview,
+} from "./browser-actions";
 import { expect, test } from "@playwright/test";
 import { database, owner } from "./database";
 
@@ -93,23 +98,26 @@ for (const width of [390, 1280])
         await expect(
           page.getByText("Nothing planned for today.", { exact: false }),
         ).toBeVisible();
-        await click("Edit this day only");
+        await click("Plan");
         await click("Add Block");
         await page
           .getByLabel("Block name", { exact: true })
           .fill("Manual Block");
-        await click("Save day");
-        await expect(page.getByRole("alert")).toContainText("Save unconfirmed");
+        await click("Apply Changes");
+        await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+          "Save unconfirmed",
+        );
         await expect(
           page.getByLabel("Block name", { exact: true }),
         ).toHaveValue("Manual Block");
-        await click("Retry planner save");
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Retry planner save", exact: true })
+          .click();
         await expect(
           page.getByLabel("Block name", { exact: true }),
         ).toHaveCount(0);
-        await page
-          .getByLabel("Add existing Task to Manual Block")
-          .selectOption({ label: "Draft — Inbox" });
+        await addExisting(page, "Manual Block", "Work / Inbox", "Draft");
         await expect(
           page.getByRole("button", { name: "Draft", exact: true }),
         ).toBeVisible();
@@ -119,15 +127,14 @@ for (const width of [390, 1280])
         ).toBeVisible();
         await capture("ordinary", "Arrived remotely", list);
         await click("Synchronize");
+        await click("Add Task to Manual Block");
+        await page
+          .getByLabel("Source List", { exact: true })
+          .selectOption({ label: "Work / Inbox" });
         await expect(
-          page
-            .getByLabel("Add existing Task to Manual Block")
-            .locator("option"),
-        ).toContainText([
-          "Select Task",
-          "Review — Inbox",
-          "Arrived remotely — Inbox",
-        ]);
+          page.getByLabel("Existing Task", { exact: true }).locator("option"),
+        ).toContainText(["Choose a Task", "Review", "Arrived remotely"]);
+        await click("Cancel");
         await navigate("Boards");
         await click("Organize Review");
         await page
@@ -138,7 +145,7 @@ for (const width of [390, 1280])
         await expect(
           page.getByRole("button", { name: "Review", exact: true }),
         ).toBeVisible();
-        await click("Earlier Review");
+        await planAction(page, "Review", "Move Review up");
         await page.reload();
         await expect(
           page.locator("section[aria-label='Manual Block'] li").first(),
@@ -154,7 +161,7 @@ for (const width of [390, 1280])
         await click("Complete Draft");
         await expect(
           page.getByRole("button", { name: "Draft", exact: true }),
-        ).toHaveCount(0);
+        ).toBeHidden();
         await click("Undo");
         await navigate("Boards");
         await expect(
@@ -169,10 +176,10 @@ for (const width of [390, 1280])
         await navigate("Daily Tasks");
         await expect(
           page.getByRole("button", { name: "Draft", exact: true }),
-        ).toHaveCount(0);
+        ).toBeHidden();
         await page
-          .getByText("Templates and List categories", { exact: true })
-          .click();
+          .getByLabel("Template for this date")
+          .selectOption("__manage");
         await page.getByLabel("New category", { exact: true }).fill("Focus");
         await click("Create category");
         await page
@@ -199,6 +206,8 @@ for (const width of [390, 1280])
         await page
           .getByLabel("Monday", { exact: true })
           .selectOption({ label: "Working day" });
+        await click("Close dialog");
+        page.once("dialog", (d) => d.accept());
         await page
           .getByLabel("Template for this date")
           .selectOption({ label: "Working day" });
@@ -208,9 +217,12 @@ for (const width of [390, 1280])
         await expect(
           page.getByRole("button", { name: "Review", exact: true }),
         ).toBeVisible();
-        await click("Edit this day only");
+        await click("Plan");
         await page.getByLabel("Block name", { exact: true }).fill("Today only");
-        await click("Save day");
+        await click("Apply Changes");
+        await page
+          .getByLabel("Template for this date")
+          .selectOption("__manage");
         await click("Edit Working day");
         await expect(
           page.getByLabel("Block name", { exact: true }),
@@ -221,25 +233,26 @@ for (const width of [390, 1280])
           page.getByRole("heading", { name: "Today only", exact: true }),
         ).toBeVisible();
         await page
-          .getByText("Templates and List categories", { exact: true })
-          .click();
+          .getByLabel("Template for this date")
+          .selectOption("__manage");
         page.once("dialog", (dialog) => dialog.accept());
         await click("Delete Working day");
+        await expect(
+          page.getByRole("button", { name: "Delete Working day", exact: true }),
+        ).toHaveCount(0);
+        await click("Close dialog");
         await expect(
           page.getByRole("heading", { name: "Today only", exact: true }),
         ).toBeVisible();
         await expect(
           page.getByLabel("Template for this date").locator("option:checked"),
         ).toHaveText("Working day (saved snapshot)");
+        page.once("dialog", (d) => d.accept());
         await page
           .getByLabel("Template for this date")
           .selectOption({ label: "Blank day" });
-        await expect(
-          page.getByRole("heading", {
-            name: "Postponed until Tomorrow",
-            exact: true,
-          }),
-        ).toBeVisible();
+        await openOverview(page);
+        await expect(page.locator(".postponed summary")).toBeVisible();
         await page.reload();
         await expect(page.getByLabel("Template for this date")).toHaveValue("");
       } finally {

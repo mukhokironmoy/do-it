@@ -1,4 +1,10 @@
 import { test, expect } from "@playwright/test";
+import {
+  addExisting,
+  planAction,
+  openOverview,
+  closeOverview,
+} from "./browser-actions";
 import { rotationFixture } from "./rotation-fixture";
 
 test("postponement and completion consume capacity through repeated refresh; manual extras preserve queue precedence", async () => {
@@ -199,10 +205,10 @@ for (const mobile of [false, true]) {
           await page.keyboard.press("Enter");
         }
       };
-      await activate("Postpone A1 until Tomorrow");
-      await expect(
-        page.getByRole("heading", { name: "Postponed until Tomorrow" }),
-      ).toBeVisible();
+      await planAction(page, "A1", "Postpone A1 until Tomorrow");
+      await openOverview(page);
+      await expect(page.locator(".postponed summary")).toBeVisible();
+      await closeOverview(page);
       await activate("Refresh");
       await expect(
         page.getByRole("button", { name: "Refresh", exact: true }),
@@ -210,24 +216,15 @@ for (const mobile of [false, true]) {
       await activate("Refresh");
       const first = page.getByRole("region", { name: "Block 0", exact: true });
       await expect(first.locator("li")).toHaveCount(1);
-      const add = page.getByRole("combobox", {
-        name: "Add existing Task to Block 0",
-        exact: true,
-      });
-      const a3 = (
-        (await f.db.rpc(owner)) as { id: string; title: string }[]
-      ).find((t) => t.title === "A3")!.id;
-      await add.selectOption(a3);
+      await addExisting(page, "Block 0", "Work / A", "A3");
       await expect(first.locator("li")).toHaveCount(2);
-      await activate("Earlier A3");
+      await planAction(page, "A3", "Move A3 up");
       await expect(first.locator("li")).toContainText(["A3", "B1"]);
-      const move = page.getByRole("combobox", { name: "Move B1", exact: true });
-      if (mobile) await move.selectOption(f.blocks[1].id);
-      else {
-        await move.focus();
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("Enter");
-      }
+      await planAction(page, "B1", "Move to another Block");
+      await page
+        .getByLabel("Destination Block", { exact: true })
+        .selectOption(f.blocks[1].id);
+      await activate("Move to Block");
       await expect(first.locator("li")).toHaveCount(1);
       await activate("Refresh");
       await page.reload();
@@ -237,7 +234,13 @@ for (const mobile of [false, true]) {
           .getByRole("region", { name: "Block 1", exact: true })
           .locator("li"),
       ).toContainText(["C1", "B1"]);
-      await expect(page.getByText(/^A1 .* A$/)).toBeVisible();
+      await openOverview(page);
+      await expect(
+        page
+          .locator(".postponed")
+          .getByRole("button", { name: "A1", exact: true }),
+      ).toBeVisible();
+      await closeOverview(page);
       await activate("Synchronize");
       await expect(first.locator("li")).toHaveCount(1);
       const saved = await f.call({ action: "read" });
