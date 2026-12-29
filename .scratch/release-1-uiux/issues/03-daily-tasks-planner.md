@@ -70,3 +70,15 @@ No findings. Tests use the established public RPC seam/fixture. The expected-fai
 #### Spec
 
 One limited diagnostic finding: a random nonexistent destination did not prove rejection of an existing Block incompatible with the source List. Added a real third Block excluding the source List, asserted `Incompatible Block`, then read back the same assignment still postponed with no destination. Added explicit ordinary/rotational and automatic-origin setup assertions. The reviewer confirmed the D09 stop is required and the wider UI remains honestly unimplemented. Final re-review and validation follow below.
+
+### Final validation and review outcome
+
+- `npm.cmd run typecheck`: passed, including review fix.
+- `npm.cmd run lint`: passed, including review fix.
+- `npm.cmd run build`: passed (unchanged production code; existing bundle-size/dependency-directive warnings).
+- `npm.cmd test -- --workers=3`: **115 discovered, 112 ordinary passing checks, 1 documented expected failure, 2 credential-dependent live skips**, no unexpected failures, approximately 3.4 minutes. Playwright reports “113 passed, 2 skipped” because expected failures count toward its passed total. Covers planner, rotation, Refresh, Daily Lists, Schedule, rollover and browser suites. This run began at `1020b79`; no application changes followed.
+- Final review-fix verification at `dfbd223`: `npx.cmd playwright test tests/planner-restore.spec.ts --workers=1`: **2 passing restore scenarios, 1 documented expected failure**, no unexpected failures (Playwright summary “3 passed”). The real excluded-List destination is covered in both ordinary and rotational scenarios. No acceptance of skipped reactivation is implied.
+- `git diff --check`: passed.
+- Final independent Standards re-review through `dfbd223`: no findings. Final Spec re-review: prior incompatibility-coverage finding closed, no remaining diagnostic findings. Review totals: **Standards 0; Spec 1 fixed, 0 open**. Both confirm that the ticket remains blocked/incomplete, not accepted.
+
+Diagnostic commits: `1020b79` and `dfbd223`; final tracker evidence committed separately. Awaiting explicit owner approval for the narrowly described backend guard or a restore-deferral decision. All UI acceptance work remains outstanding. No application changes, migration, subsequent ticket or deployment performed.
