@@ -36,6 +36,14 @@ test("Daily Tasks uses saved progress, an independent overview and explicit date
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: "Plan", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Apply Changes", exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.locator(".daily-page > [aria-label='Planner save status']"),
+    ).toHaveText("Plan saved.");
   } finally {
     await f.db.close();
   }
@@ -88,7 +96,10 @@ for (const width of [390, 1280])
       });
       await page.keyboard.press("Escape");
       await expect(details).toHaveCount(0);
-      if (width === 390) await expect(page.getByRole("dialog", { name: "Daily Overview", exact: true })).toBeVisible();
+      if (width === 390)
+        await expect(
+          page.getByRole("dialog", { name: "Daily Overview", exact: true }),
+        ).toBeVisible();
       await postponed
         .getByRole("button", { name: "Restore A1", exact: true })
         .click();

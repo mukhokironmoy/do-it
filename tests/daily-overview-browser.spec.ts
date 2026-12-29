@@ -57,6 +57,7 @@ test("a lost restore response retries the same request and preserves its assignm
       .getByRole("button", { name: "Retry planner save", exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Daily Overview", exact: true }).getByLabel("Planner save status", { exact: true })).toHaveText("Plan saved.");
     expect(requests).toHaveLength(2);
     expect(requests[0]).toEqual(requests[1]);
     await closeOverview(page);
@@ -135,6 +136,28 @@ for (const width of [390, 1280])
         .locator(".daily-plan-scroll")
         .boundingBox())!.width;
       expect(Math.abs(blockWidth - availableWidth)).toBeLessThanOrEqual(5);
+      const manual = page
+        .getByRole("region", { name: "Block 0", exact: true })
+        .locator("li")
+        .filter({
+          has: page.getByRole("button", {
+            name: "Manual work 0 with a longer title that must wrap clearly",
+            exact: true,
+          }),
+        });
+      const titleBox = (await manual.locator(".task-title").boundingBox())!;
+      const dragBox = (await manual
+        .getByRole("button", {
+          name: "Drag Manual work 0 with a longer title that must wrap clearly",
+          exact: true,
+        })
+        .boundingBox())!;
+      expect(
+        titleBox.x + titleBox.width <= dragBox.x ||
+          dragBox.x + dragBox.width <= titleBox.x ||
+          titleBox.y + titleBox.height <= dragBox.y ||
+          dragBox.y + dragBox.height <= titleBox.y,
+      ).toBe(true);
       await page.locator(".daily-plan-scroll").evaluate((e) => {
         e.scrollTop = 200;
       });

@@ -102,3 +102,19 @@ Desktop overview is visible by default, resizable/clamped 260–480px, collapsib
 New acceptance tests cover UI flows, effective progress with mandatory/rotational/manual extras and exclusions, schedule precedence, restored identity and replay, N/removal/source capture, pointer cancellation, saved preference geometry, dense independent scrolling, nested editor Escape and real application screenshots. Existing tests were adapted for dialogs/menus and mobile overview placement while retaining their domain assertions. The source-List link focuses the actual List on Boards. Menu dismissal now ignores queued scroll events when its anchor has not moved.
 
 Final full-suite, visual evidence and independent review results will be recorded after completion. D06 lowering-N policy, D08 general manual-only Blocks and D10 duplication retain the milestone safe baseline; no new scheduler policies or later features are introduced. Ticket 04 and deployment are untouched.
+
+### Implementation review and fixes
+
+Implementation commit `e183102` was reviewed against resumed fixed point `84ed85d` in independent fresh agents.
+
+#### Standards
+
+One P2 finding: successful planner saves closed dialogs without a persistent accessible success announcement (UI/UX §12.3, “Announce save and error state”). Added a polite, atomic live status for pending/confirmed planner saves; it remains in the main workspace after dialog closure, with a corresponding persistent region in the mobile overview so Restore acknowledgement survives its nested dialog. The new assertion failed before implementation; final verification follows. No baseline smell findings.
+
+#### Spec
+
+No actionable findings. The persistent ApplicationShell header supplies shared Add Task, while the Daily header supplies date/Plan/Refresh/Overview controls. Guard/replay/identity and original operations are preserved; D06/D08/D10 remain within the safe baseline. Final tests and tracker completion were still pending at review time.
+
+Additional visual check: long-title hit areas overlapped the drag handle. The geometry assertion failed first; the handle now occupies the source row with reserved space. Vertical full-width correction likewise had a failing geometry assertion before its fix. The first broad run found two active-row selectors counting the newly retained completed section; those selectors now target active rows, additionally assert Completed visibility, and keep all no-refill/identity checks.
+
+Pre-review-fix full run at `e183102`: typecheck/lint/build passed, **128 tests passed, 2 credential-dependent skips**, no expected failures (130 discovered). Final post-fix suite and reviewer confirmations follow below.

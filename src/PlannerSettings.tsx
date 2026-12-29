@@ -44,10 +44,28 @@ export function usePlanner(date?: string, ensure = false) {
 }
 export type Planner = ReturnType<typeof usePlanner>;
 
+export function PlannerSaveStatus({ planner }: { planner: Planner }) {
+  return (
+    <p
+      className="sr-only"
+      aria-label="Planner save status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {planner.mutation.isPending
+        ? "Saving plan…"
+        : planner.mutation.isSuccess
+          ? "Plan saved."
+          : ""}
+    </p>
+  );
+}
+
 export function PlannerError({ planner }: { planner: Planner }) {
   const { query, mutation } = planner;
   return (
     <>
+      <PlannerSaveStatus planner={planner} />
       {query.isError && (
         <p role="alert">
           Planner could not load.{" "}

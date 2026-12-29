@@ -11,7 +11,7 @@ import { TaskCard, type CompleteTask } from "./Task";
 import { PlannerDialog } from "./PlannerDialog";
 import { MoveToBlock, Source } from "./PlanBlock";
 import { restoreDestinations, type Assignment } from "./planner";
-import type { Planner } from "./PlannerSettings";
+import { PlannerSaveStatus, type Planner } from "./PlannerSettings";
 import { usePresentation } from "./preferences";
 
 const media = "(min-width: 1024px)";
@@ -53,6 +53,9 @@ export function DailyOverview({
   function content() {
     return (
       <>
+        {!desktop && overlay === "overview" && (
+          <PlannerSaveStatus planner={planner} />
+        )}
         <Schedule
           entries={state.schedule}
           date={date}

@@ -349,11 +349,15 @@ section.panel {
 }
 .plan-task .drag-handle {
   position: absolute;
-  right: 52px;
-  top: 5px;
+  right: 8px;
+  bottom: 8px;
   font-size: 11px;
   padding: 4px;
   opacity: 0;
+}
+.plan-task:has(.drag-handle) > .task-source {
+  padding-right: 60px;
+  min-height: 32px;
 }
 .plan-task:hover .drag-handle,
 .plan-task:focus-within .drag-handle {
